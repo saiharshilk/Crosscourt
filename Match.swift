@@ -10,6 +10,7 @@ struct Contact {
     var tick:Int, aim:V, body:V, track:Int, shot:Stroke
 }
 final class Match {
+    var weather=0, fast=false, showFPS=false
     let m:Motion
     var mode:Mode = .match, state:State = .ready
     var players=[Athlete(),Athlete(size:0.95)]
@@ -69,6 +70,9 @@ final class Match {
     }
     static let shots:[Int:Stroke]=[49:.drive,38:.top,40:.slice,37:.lob,4:.drop]
     func press(_ k:Int) {
+        if k==17 {weather=(weather+1)%5;return}
+        if k==12 {fast.toggle();return}
+        if k==34 {showFPS.toggle();return}
         if k==53 || k==35 {paused.toggle();keys.removeAll();return}
         if k==8 {close.toggle();return}
         if k==11 {oneHand.toggle();return}

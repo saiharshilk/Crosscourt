@@ -3,7 +3,7 @@ import simd
 import AppKit
 
 final class Venue {
-    let grounds=Grounds()
+    let grounds=Grounds(), air=Atmosphere()
     let scene=SCNScene(), camera=Node(), net=Node(), ball=Node(), shadow=Node(), marker=Node(), machine=Node()
     var athletes=[Player](), footShadows=[Node](), shadows=[Node](), crowd=[Node]()
     let navy=0x143228, teal=0x27583f, white=0xeff7fd
@@ -13,18 +13,7 @@ final class Venue {
         scene.background.contents=color(0x07152b)
         camera.camera=SCNCamera();camera.camera!.zNear=0.12;camera.camera!.zFar=130
         for n in [camera,net,ball,shadow,marker,machine] {root.addChildNode(n)}
-        let fill=root.add();fill.light=SCNLight();fill.light!.type = .ambient
-        fill.light!.color=color(0xe0e9ff);fill.light!.intensity=510
-        let key=root.add(nil,V(11,17,-7));key.light=SCNLight()
-        let l=key.light!
-        l.type = .directional;l.color=color(0xfff9ef);l.intensity=1040
-        key.look(at:SCNVector3(0,0,0))
-        l.castsShadow=true;l.shadowMapSize=CGSize(width:3072,height:3072)
-        l.shadowColor=color(0x0a1f24,0.57);l.shadowMode = .deferred
-        l.orthographicScale=19;l.shadowRadius=4;l.shadowSampleCount=12;l.shadowBias=0.002
-        let rim=root.add(nil,V(8,6,10));rim.light=SCNLight();rim.light!.type = .directional
-        rim.light!.intensity=275;rim.light!.color=color(0xc1e4ff);rim.look(at:SCNVector3(0,0,0))
-        root.plane(.zero,24.32,40.96,map("court.jpg"),true)
+        air.install(scene,camera)
         let sm=map("shadow.png");sm.writesToDepthBuffer=false
         for i in 0...1 {
             athletes.append(Player(root,i==1))
@@ -81,7 +70,7 @@ final class Venue {
     func stands(_ p:V,_ angle:Float,_ width:Float) {
         let n=scene.rootNode.add(nil,p);n.eulerAngles.y=CGFloat(angle)
         n.box(V(0,1.33,-0.15),V(width,2.66,0.28),navy)
-        n.plane(V(0,1.33,0.01),width,2.66,map("banner.png"))
+        n.plane(V(0,1.33,0.01),width,2.66,map("banner.png",true))
         n.box(V(0,2.66,-0.11),V(width,0.055,0.28),teal)
         let rows=[Node(),Node(),Node()]
         var seed:UInt32=713
@@ -136,7 +125,7 @@ final class Venue {
             let a=g.players[i]
             athletes[i].root.isHidden=i==1 && g.mode == .practice
             shadows[i].isHidden=athletes[i].root.isHidden
-            let pose=a.pose(g.m,g.clock)
+            let pose=a.pose(g.m,g.clock,i)
             if !athletes[i].root.isHidden {athletes[i].draw(a,pose,i,g.ball,delta)}
             for (k,j) in [(0,3),(1,10)] {
                 let foot=footShadows[i*2+k]
@@ -153,6 +142,7 @@ final class Venue {
         shadow.simdPosition=V(g.ball.x,0.012,g.ball.z)
         marker.isHidden=g.bounce==nil || g.receiver != 0
         if let b=g.bounce {marker.simdPosition=V(b.x,0.021,b.z)}
+        air.animate(g,scene:scene,lens:camera.camera!,dt:delta)
         let p=g.players[0].pos
         let zoom=g.close ? Float(1):0
         let target=V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))

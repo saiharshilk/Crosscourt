@@ -12,14 +12,16 @@ var materials=[Int:SCNMaterial]()
 func mat(_ n:Int)->SCNMaterial {
     if let m=materials[n] {return m}
     let m=SCNMaterial()
-    m.diffuse.contents=color(n);m.lightingModel = .lambert
+    m.diffuse.contents=color(n);m.lightingModel = .physicallyBased
+    m.roughness.contents=0.72
+    if [0x89928b,0xad843a,0x24272a,0x84958c].contains(n) {m.metalness.contents=0.83;m.roughness.contents=0.31}
     materials[n]=m;return m
 }
 func map(_ file:String,_ lit:Bool=false)->SCNMaterial {
     let m=SCNMaterial()
     m.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent(file))!
     m.diffuse.mipFilter = .linear;m.diffuse.maxAnisotropy=16
-    m.lightingModel=lit ? .lambert:.constant
+    m.lightingModel=lit ? .physicallyBased:.constant
     m.isDoubleSided=true;return m
 }
 extension SCNNode {

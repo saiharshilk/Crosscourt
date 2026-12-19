@@ -73,13 +73,19 @@ struct Athlete {
         phase+=(1.57+speed*0.145)*dt
         stride+=(limit(speed/3.5)-stride)*dt*17
     }
-    func pose(_ m:Motion,_ clock:Float)->Pose {
+    func pose(_ m:Motion,_ clock:Float,_ side:Int=0)->Pose {
+        // Footwork is authored in each player's forward frame.
+        let travel=local(velocity,side)
+        let speed=simd_length(travel)
+        let heading=travel/max(0.1,speed)
+        let breathing=sin(clock*2.25+Float(side)*2.2)
+        let shift=sin(clock*3.9+Float(side))
         var p=m.sample(1,-0.45)
         if abs(split)<0.34 {p.blend(m.sample(1,split),ease((0.34-abs(split))/0.15))}
         let run=stride*(1-ease((weight-0.35)*1.55))
         let cycle=phase*2*Float.pi
         if run>0.001 {
-            let direction=velocity/max(0.1,simd_length(velocity))
+            let direction=heading
             var wind=m.sample(8,0.23+0.19*sin(cycle))
             let shift=V(wind[.pelvis].x,0,0)
             for j in Joint.allCases {wind[j]-=shift}
@@ -88,18 +94,41 @@ struct Athlete {
             for (a,k,toe,sign) in [(Joint.LAnkle,Joint.LKnee,Joint.LToe,Float(-1)),(.RAnkle,.RKnee,.RToe,1)] {
                 let lift=max(0,-sign*sin(cycle))
                 let swing=sign*cos(cycle)
-                let foot=V(0.21*sign,0.09+0.24*lift,0)+direction*(min(0.48,simd_length(velocity)/(4*(1.57+simd_length(velocity)*0.145)))*swing)
+                let reach=min(0.49,speed/(4*(1.57+speed*0.145)))
+                var foot=V(0.23*sign,0.09+0.21*lift,0)+direction*(reach*swing)
+                // On side steps the trailing foot collects under the hip.
+                // Offset it in depth to leave room for the lead shoe.
+                foot.z -= 0.14*lift*abs(direction.x)
+                foot.x=sign*max(0.075,sign*foot.x)
                 p[a]=mix(p[a],foot,run)
                 p[toe]=mix(p[toe],foot+V(sign*0.035,-0.055-0.1*lift,-0.15)+direction*0.07,run)
-                p[k]=mix(p[k],V(0.19*sign,0.49+lift*0.13,-0.16)+direction*(0.22*swing+0.1*lift),run)
+                p[k]=mix(p[k],V(foot.x*0.57+0.07*sign,0.49+lift*0.13,-0.16+foot.z*0.55),run)
             }
         }
         for j in Joint.allCases where ![Joint.LAnkle,.RAnkle,.LToe,.RToe].contains(j) {
-            p[j].y+=0.013*sin(clock*4.1)+0.045*run*abs(sin(cycle))
+            let h=limit((p[j].y-0.5)*1.25)
+            let load=V(0.031*shift,0.011*breathing,-0.009*breathing)
+            p[j]+=load*((1-run)*(0.35+0.65*h))
+            p[j].y+=0.044*run*abs(sin(cycle))
+            p[j]+=heading*(run*0.114*h)
+        }
+        // Counter-rotate the upper body over the loaded leg. Carry the
+        // racket as a rigid unit and fade out before the contact pose.
+        let twist=simd_quatf(angle:sin(cycle)*run*0.16,axis:V(0,1,0))
+        let centre=p[.pelvis]
+        for j:Joint in [.neck,.head,.LShoulder,.RShoulder,.LElbow,.RElbow,.LHand,.RHand,.racketThroat,.racketTip] {
+            p[j]=centre+twist.act(p[j]-centre)
         }
         if clip>0 && weight>0 {
             var a=m.sample(clip,time)
             let w=ease(1-abs(time)/0.28)
+            if clip==6 && time < -1.4 {
+                let rest=ease((-1.4-time)/0.6)
+                for j:Joint in [.neck,.head,.LShoulder,.RShoulder,.LElbow,.RElbow] {
+                    a[j]+=V(0.012*shift,0.009*breathing,-0.008*breathing)*rest
+                }
+                for j:Joint in [.pelvis,.LHip,.RHip] {a[j].x+=rest*0.018*shift}
+            }
             if clip==6 && time>0 {
                 for j in Joint.allCases {a[j].z+=0.75*ease(time/0.94)}
             }

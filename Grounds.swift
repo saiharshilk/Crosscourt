@@ -14,7 +14,7 @@ final class Grounds {
             }
             let indices=SCNGeometryElement(data:nil,primitiveType:.triangles,primitiveCount:count/3,bytesPerIndex:4)
             let g=SCNGeometry(sources:[src(.vertex,0),src(.normal,12),src(.color,24,4)],elements:[indices])
-            let m=SCNMaterial();m.lightingModel = .lambert;m.isDoubleSided=true;g.firstMaterial=m
+            let m=SCNMaterial();m.lightingModel = .physicallyBased;m.isDoubleSided=true;g.firstMaterial=m
             props[name]=g
         }
         let new=parent.add(props[name],pos);new.eulerAngles.y=CGFloat(yaw)

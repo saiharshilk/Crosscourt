@@ -1,6 +1,10 @@
 import Cocoa
 final class HUD:NSView {
     let g:Match
+    var fps=0
+    var sky:String {["Automatic","Sun","Clouds","Rain","Mist"][g.weather]}
+    var quality:String {g.fast ? "Performance":"Fidelity"}
+    var previous="Automatic · Fidelity", until:Double=0
     let ink=0x0d2922, surface=0x1d4033, muted=0xb6c9d9, white=0xffffff, accent=0xe6f389, mint=0xbce2cd
     var w:CGFloat=0,h:CGFloat=0
     override var isFlipped:Bool {true}
@@ -52,7 +56,14 @@ final class HUD:NSView {
             text("\(g.hits)/\(g.attempts)",x+177,y+16,13,accent,.bold,1)
             text(g.lock ? "Fixed":"Random",x+177,y+40,11,muted,.medium,1)
         }
-        if g.mute {text("Muted",w-30,y+20,13,white,.bold,1)}
+        let label=sky+" · "+quality
+        if label != previous {until=CACurrentMediaTime()+2.5;previous=label}
+        if g.showFPS || CACurrentMediaTime()<until {
+            rect(w-218,y,194,g.showFPS ? 56:32,ink,6,0.95)
+            text(label,w-121,y+16,13,mint,.semibold,0.5)
+            if g.showFPS {text(fps>0 ? "\(fps) fps":"Measuring…",w-121,y+39,15,accent,.bold,0.5)}
+        }
+        if g.mute {text("Muted",w-30,y+73,13,white,.bold,1)}
     }
     func key(_ s:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat=27,_ bright:Bool=false) {
         rect(x,y-12,width,24,bright ? accent:0x29435e,5)
@@ -83,11 +94,11 @@ final class HUD:NSView {
     }
     func menu() {
         rect(0,0,w,h,0x030d19,0,0.60)
-        let x=w/2-329,y=h/2-232
-        rect(x,y,658,464,ink,16)
+        let x=w/2-450,y=h/2-232
+        rect(x,y,900,464,ink,16)
         logo(x+28,y+34)
-        text("Esc   Resume",x+626,y+34,14,accent,.bold,1)
-        rect(x+28,y+63,602,1,0x294055)
+        text("Esc   Resume",x+872,y+34,14,accent,.bold,1)
+        rect(x+28,y+63,844,1,0x39594b)
         text("Start a session",x+28,y+93,22)
         for (i,m) in Mode.allCases.enumerated() {
             let top=y+119+CGFloat(i)*61
@@ -101,7 +112,15 @@ final class HUD:NSView {
             let cy=y+137+CGFloat(i)*34
             key(pair.0,x+323,cy);text(pair.1,x+366,cy,15)
         }
-        rect(x+28,y+378,602,1,0x294055)
+        text("Presentation",x+605,y+93,22)
+        let settings=[("T","Weather · "+sky),("Q",quality),("I",g.showFPS ? "Frame rate on":"Frame rate off")]
+        for (i,pair) in settings.enumerated() {
+            let cy=y+137+CGFloat(i)*34
+            key(pair.0,x+605,cy);text(pair.1,x+648,cy,15)
+        }
+        text("Headphones recommended",x+605,y+264,14,mint)
+        text("for spatial audio.",x+605,y+284,14,mint)
+        rect(x+28,y+378,844,1,0x39594b)
         text("Tap a shot for control or hold and release in green for power.",x+28,y+403,15)
         text("Manual drills require a timed release. Number keys start a new session.",x+28,y+431,14,muted,.medium)
     }

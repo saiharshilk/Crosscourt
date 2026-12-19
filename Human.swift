@@ -42,6 +42,7 @@ final class Human {
     var skin=[Skin](),vertices=[Vertex]()
     var transforms=[M](repeating:matrix_identity_float4x4,count:23)
     var cloth=SCNMaterial()
+    private var bones=[Node]()
     init(_ file:String) {
         let raw=try! Data(contentsOf:assets.appendingPathComponent(file+".mesh"))
         func read<T>(_ offset:Int,_ type:T.Type)->T { raw.withUnsafeBytes{$0.loadUnaligned(fromByteOffset:offset,as:type)} }
@@ -55,10 +56,12 @@ final class Human {
         let start=8+17*12, end=start+count*52
         data=raw.subdata(in:start..<end)
         e=SCNGeometryElement(data:raw.subdata(in:end..<raw.count),primitiveType:.triangles,primitiveCount:m,bytesPerIndex:4)
-        cloth.lightingModel = .lambert;cloth.isDoubleSided=true
+        cloth.lightingModel = .physicallyBased;cloth.isDoubleSided=true
         cloth.diffuse.contents=NSColor.white
         if file=="Rowan" || file=="Vale" {
             cloth.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent("Cotton.png"))
+            cloth.normal.contents=texture("Weave.png");cloth.normal.intensity=0.42
+            cloth.roughness.contents=0.74
             cloth.diffuse.mipFilter = .linear
             cloth.diffuse.maxAnisotropy=16
         }
@@ -76,6 +79,22 @@ final class Human {
                 skin.append(Skin(p:pos,normal:normal,bones:read(28,SIMD4<UInt16>.self),weights:read(36,SIMD4<Float>.self)))
             }
         }
+    }
+    // Active players share a static vertex buffer between frames. The skeleton
+    // matrices map directly from model bind space into the player's local frame.
+    // Spectators are posed once on the CPU so they can be batched by section.
+    func rig(_ parent:Node) {
+        bind(parent)
+        deform()
+        let weights=SCNGeometrySource(data:skin.map{$0.weights}.withUnsafeBytes{Data($0)},semantic:.boneWeights,vectorCount:n,usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:0,dataStride:16)
+        let indices=SCNGeometrySource(data:skin.map{SIMD4<UInt8>(truncatingIfNeeded:$0.bones)}.withUnsafeBytes{Data($0)},semantic:.boneIndices,vectorCount:n,usesFloatComponents:false,componentsPerVector:4,bytesPerComponent:1,dataOffset:0,dataStride:4)
+        bones=transforms.map{_ in Node()}
+        for b in bones {parent.addChildNode(b)}
+        let bind=bones.map{_ in NSValue(scnMatrix4:SCNMatrix4Identity)}
+        let base=mesh.geometry!
+        mesh.skinner=SCNSkinner(baseGeometry:base,bones:bones,boneInverseBindTransforms:bind,boneWeights:weights,boneIndices:indices)
+        mesh.skinner?.skeleton=parent
+        mesh.boundingBox=(SCNVector3(-2,-0.4,-2),SCNVector3(2,3,2))
     }
     func deform() {
         for i in 0..<n {
@@ -147,6 +166,8 @@ final class Human {
             transforms[k+5]=segment(a[j+4],a[j+5],el,wrist,chest)
             transforms[k+6]=segment(a[j+4],a[j+5],el,wrist,simd_slerp(chest,hips,0.48))
         }
-        if update {deform()}
+        if !update {return}
+        if bones.isEmpty {deform()}
+        else {for j in bones.indices {bones[j].simdTransform=transforms[j]}}
     }
 }

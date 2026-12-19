@@ -3,6 +3,7 @@ import simd
 final class Player {
     let root=Node(), racket=Node()
     let model:Human
+    private var gaze=SIMD2<Float>.zero, rimAxis=right
     private var plant=[V?](repeating:nil,count:2)
     private var previous:Pose?
     private var priorClip=0
@@ -14,7 +15,7 @@ final class Player {
         parent.addChildNode(root)
         root.addChildNode(racket)
         model=Human(cpu ? "Vale":"Rowan")
-        model.bind(root)
+        model.rig(root)
         racket.rod(V(0,-0.079,0),V(0,0.165,0),0.018,white)
         for j in 0...11 {let y=Float(j)*0.018-0.065;racket.rod(V(0,y,0),V(0,y+0.002,0),0.0184,0xbfc6cd)}
         for s:Float in [-1,1] {racket.rod(V(0,0.155,0),V(s*0.084,0.364,0),0.0085,dark)}
@@ -60,10 +61,23 @@ final class Player {
         if a.clip==6 && a.time < -1.4 {aim=mix(aim,V(0.2,0,-4),ease((-a.time-1.4)/0.45))}
         let turn = limit(atan2(aim.x,max(0.3,-aim.z)),-1.1,1.1)
         let pitch=limit(atan2(aim.y,max(1,simd_length(aim))),-0.45,0.75)
-        model.pose(p,turn,pitch)
+        // Hold the contact point briefly through impact. Track the outgoing
+        // ball after the eyes lead the head into recovery.
+        let hold=a.weight>0.7 && a.time>0 && a.time<0.105 && !a.cancelled
+        let target=SIMD2(turn,pitch)
+        if dt>0.2 {gaze=target}
+        else if !hold {gaze+=(target-gaze)*(1-exp(-dt*16))}
+        model.pose(p,gaze.x,gaze.y)
         let v=p[.racketTip]-p[.RHand]
         var x=simd_cross(v,front+up*a.open)
-        if simd_length(x)<0.06 {x=right}
-        racket.align(p[.RHand],p[.racketTip],x,false)
+        // The head is symmetric about the shaft. Choose the nearest roll
+        // when the shaft points into the camera during a backswing.
+        if simd_dot(x,rimAxis)<0 {x = -x}
+        let axis=direction(v)
+        let tangent=rimAxis-axis*simd_dot(rimAxis,axis)
+        let confidence=ease((simd_length(x)-0.035)/0.21)
+        rimAxis=direction(mix(tangent,direction(x),confidence))
+        if simd_length(rimAxis)<0.2 {rimAxis=right}
+        racket.align(p[.RHand],p[.racketTip],rimAxis,false)
     }
 }
