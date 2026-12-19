@@ -1,0 +1,27 @@
+Crosscourt   /   Safari racket preview
+
+Before pairing
+Use your own private Wi-Fi for both devices. Use a secure phone wrist strap, clear the area around you and play with small gestures. Keep the phone below any overhead obstacles. Stop if the grip feels unstable. You can use a compact forward motion for the serve.
+
+1   Press V in Crosscourt and allow local network access. The Mac creates a local HTTPS identity. No public service or account is involved. This preview requires macOS 15 or later.
+
+2   On the first run press F. AirDrop only the selected Crosscourt.cer file from this Mac to your iPhone. Never share server.p12 or the password. The public certificate should show the unique Crosscourt Local name below your QR code. Install only your own verified certificate. If anything differs, stop. Do not bypass Safari certificate warnings.
+
+3   On iPhone open Settings and select Profile Downloaded, or look under General > VPN & Device Management. Review the certificate, compare its name and install only if you accept it. In Settings > General > About > Certificate Trust Settings enable full trust for that specific Crosscourt Local certificate. This changes system-wide SSL trust. The game generated this local root to sign one server certificate and removed its signing key. No device management is needed. If you prefer not to change trust settings, use V to return to the keyboard.
+
+4   Return to Crosscourt. Scan the live QR with iPhone Camera, open in Safari and tap Enable motion. Allow motion access and any local network prompt. Allow the Mac camera when prompted. Keep Safari visible. The page goes nearly black. If the phone locks, return to Safari and tap Try again. If necessary press V twice on the Mac and scan a fresh code.
+
+5   Face the Mac so both shoulders are visible, with wrists and hips visible if possible. Hold the phone still in your normal grip, then follow the three movement prompts. Return to a still grip between each motion. Right hand is the default. During calibration or pause press L to switch hands, R to calibrate again and T to change toss mode.
+
+6   Try the ball machine with 2. Tap once to resume, then again to start. Lean or step a little to either side, then recenter to stop. Move a little closer to advance or farther away to retreat. Swing as the meter enters green. Use a rising or descending path to vary spin. Tap during a rally to pause. If tracking drops, regain both signals and tap to resume. Space also works. Esc opens the menu. Use 1 for exhibition, 3 for manual serve and 4 for manual return. Free-hand toss starts when you raise the opposite hand. Automatic toss waits two seconds.
+
+7   Press V to disconnect, stop the camera and return to keyboard mode. This resets the current point. Quit the app when done. On iPhone remove the Crosscourt Local profile in Settings > General > VPN & Device Management when you finish testing. If your Mac changes IP address or its certificate expires, remove the old profile and repeat setup. If Wi-Fi blocks peer connections, use your own private network that allows them.
+
+Estimates
+Swing speed uses phone rotation at an assumed 68 cm radius. Spin is a gameplay estimate based on the selected stroke and intensity. Timing is relative to the game cue. Placement is the simulated first bounce in metres from the centre line and net. These estimates are unvalidated and are not technique coaching.
+
+Privacy
+The app uses in-memory frames for the live inset and pose detection on the Mac. No camera footage is recorded or sent to the phone. Motion samples stay on the local link. Calibration and shot stats last only for the session. The HTTPS credentials are stored in ~/Library/Application Support/Crosscourt/Pairing on this Mac.
+
+Safari motion permissions  https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent/requestPermission_static
+Apple certificate settings  https://support.apple.com/en-us/102390

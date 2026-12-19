@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Crosscourt · Racket</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:black;color:#f5f6ec;font:17px/1.45 system-ui;height:100svh;display:grid;place-items:center;text-align:center}main{max-width:390px;padding:24px}h1{font-size:31px;letter-spacing:-1px}p{color:#acbcb4}button{border:0;border-radius:16px;background:#ddf18d;font:600 18px system-ui;padding:18px 26px;color:#0b241d;touch-action:manipulation}small{display:block;color:#87b69d;margin:20px auto}body.live main{max-width:none;padding:0}body.live h1,body.live p{display:none}body.live button{width:100vw;height:80svh;background:#000;color:#565d58;font-size:15px}body.live small{color:#607765;font-size:12px}
+</style>
+<main><h1>Crosscourt</h1><p id="copy">Clear a small space. Secure the phone with a wrist strap and use short, controlled motions. Keep Safari open.</p><button id="go">Enable motion</button><small id="state">Local connection · No recording</small></main>
+<script>
+const go=document.querySelector('#go'), state=document.querySelector('#state'), copy=document.querySelector('#copy');
+const token=location.hash.slice(1);
+let tap=0,live=false,sending=false,seq=Number(sessionStorage.seq||0),last=0,id,lock;
+const vec=v=>[v?.x||0,v?.y||0,v?.z||0];
+function fail(msg){live=false;document.body.className='';go.textContent='Try again';copy.textContent=msg;state.textContent='Paused';lock?.release().catch(()=>{})}
+async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
+go.onclick=async()=>{
+ if(live){tap++;return}
+ if(!isSecureContext||!token||!window.DeviceMotionEvent)return fail('Open the current Mac QR in Safari after the certificate setup.');
+ try{
+  if(DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission()!=='granted')return fail('Allow motion access in Safari, then retry.');
+  id=sessionStorage.racket||(sessionStorage.racket=crypto.randomUUID());live=true;last=performance.now();document.body.className='live';go.textContent='Tap to start · Pause · Resume';state.textContent='Connecting…';awake()
+ }catch{fail('Motion permission unavailable. Check Safari settings.')}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden && live)fail('Tracking stopped. Return to the Mac to resume.')});
+setInterval(()=>{if(live&&performance.now()-last>2200)fail('Motion stream interrupted. Check Wi-Fi and permissions.')},400);
+addEventListener('devicemotion',async e=>{
+ if(!live||sending||!e.rotationRate||!e.accelerationIncludingGravity)return;
+ const t=performance.now(),r=e.rotationRate;
+ const packet={id,seq:++seq,time:t,rate:[r.alpha||0,r.beta||0,r.gamma||0],gravity:vec(e.accelerationIncludingGravity),acceleration:vec(e.acceleration),tap};
+ sessionStorage.seq=seq;sending=true;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),1000);
+ try{
+  const response=await fetch('/motion',{method:'POST',headers:{'X-Racket':token},body:JSON.stringify(packet),signal:controller.signal});
+  if(response.status===403)return fail('Pairing expired. Press V twice on the Mac and scan the new code.');
+  if(response.ok && live){last=performance.now();state.textContent='●  Connected'}
+ }catch{}finally{clearTimeout(timeout);sending=false}
+});
+</script></html>
