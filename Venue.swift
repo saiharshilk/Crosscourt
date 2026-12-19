@@ -3,6 +3,7 @@ import simd
 import AppKit
 
 final class Venue {
+    let grounds=Grounds()
     let scene=SCNScene(), camera=Node(), net=Node(), ball=Node(), shadow=Node(), marker=Node(), machine=Node()
     var athletes=[Player](), shadows=[Node](), crowd=[Node]()
     let navy=0x143228, teal=0x27583f, white=0xeff7fd
@@ -39,10 +40,10 @@ final class Venue {
         machine.box(V(0,0.6,-11.62),V(0.67,1.2,0.75),navy,0.1)
         machine.box(V(0,1.28,-11.62),V(0.82,0.39,0.85),teal,0.08)
         machine.rod(V(0,1.31,-11.3),V(0,1.31,-11.04),0.15,navy)
-        buildNet()
+        buildNet();grounds.install(root)
         for s:Float in [-1,1] {
             stands(V(s*11.8,0,0),-s*Float.pi/2,39.5)
-            bench(s)
+
             let corner=root.add(nil,V(15.5*s,0,-23.1))
             corner.eulerAngles.y = CGFloat(-s*0.785)
             corner.box(V(0,5,-2),V(14,12,0.3),navy)
@@ -53,7 +54,7 @@ final class Venue {
                     corner.box(V(Float(k)*0.62,h+0.19,3.42-Float(row)*0.55),V(0.44,0.046,0.12),0x6fabbe)
                 }
             }
-            for j:Float in [-1,1] {official(root,V(s*8.25,0,j*16.8))}
+
         }
         stands(V(0,0,-19.45),0,24)
     }
@@ -76,50 +77,15 @@ final class Venue {
             for j in 0...2 {net.rod(V(x-0.075+Float(j)*0.05,0.68,0.11),V(x-0.025+Float(j)*0.05,0.79,0.11),0.013,0xc7ff59)}
         }
     }
-    func official(_ n:Node,_ p:V) {
-        let a=n.add(nil,p)
-        a.oval(V(0,1.39,0),V(0.104,0.132,0.116),0xba774b)
-        a.oval(V(0,1.49,0.025),V(0.12,0.062,0.147),white)
-        a.oval(V(0,1.07,0),V(0.213,0.305,0.131),0x13949a)
-        for s:Float in [-1,1] {
-            a.rod(V(s*0.14,1.22,0),V(s*0.23,0.71,0.15),0.059,0xab6841)
-            a.rod(V(s*0.09,0.89,0),V(s*0.24,0.08,0.11),0.09,navy)
-            a.oval(V(s*0.24,0.07,0.13),V(0.08,0.068,0.15),white)
-        }
-    }
-    func bench(_ s:Float) {
-        let base=scene.rootNode.add(nil,V(8.2*s,0,0))
-        for z:Float in [-4,4] {
-            base.box(V(0,0.48,z),V(0.67,0.1,3.3),white,0.04)
-            base.box(V(0.29*s,0.83,z),V(0.08,0.64,3.3),navy,0.03)
-            for j:Float in [-1,1] {
-                base.box(V(0,0.23,z+j*1.32),V(0.53,0.46,0.08),navy)
-                base.box(V(0,0.58,z+j),V(0.64,0.12,0.39),teal,0.052)
-            }
-            base.box(V(0,0.67,z),V(0.44,0.3,1.16),0x132b4b,0.145)
-            base.box(V(0,0.37,z+2.1),V(0.67,0.74,0.68),navy,0.06)
-            base.box(V(0,0.75,z+2.1),V(0.68,0.075,0.69),white,0.025)
-        }
-        if s<0 {
-            base.box(V(0,1,0),V(0.98,2,1.05),navy,0.12)
-            for j in 0...7 {base.rod(V(0.52,Float(j)*0.24+0.2,-0.4),V(0.52,Float(j)*0.24+0.2,0.4),0.031,white)}
-            base.box(V(0,2.19,0),V(1.13,0.36,1.24),teal,0.07)
-            official(base,V(0.06,1.57,0))
-            base.rod(V(-0.3,2,0),V(-0.3,3.43,0),0.042,navy)
-            base.box(V(0,3.44,0),V(1.63,0.12,1.68),white,0.05)
-        } else {official(base,V(-0.56,0,0))}
-    }
     func stands(_ p:V,_ angle:Float,_ width:Float) {
         let n=scene.rootNode.add(nil,p);n.eulerAngles.y=CGFloat(angle)
         n.box(V(0,1.33,-0.15),V(width,2.66,0.28),navy)
         n.plane(V(0,1.33,0.01),width,2.66,map("banner.png"))
         n.box(V(0,2.66,-0.11),V(width,0.055,0.28),teal)
         let rows=[Node(),Node(),Node()]
-        let palette=[0x3b526a,0x233249,0x54607a,0x7b828b,0x3c506e,0x93715e,0x1e3758,0x454654,0x798b98,0x164054,0x28334e]
-        let skins=[0x825841,0x9a6851,0x654435,0x583426]
         var seed:UInt32=713
         func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
-        for j in 0..<15 {
+        for j in 0..<11 {
             let y=2.42+Float(j)*0.425,z = -1-Float(j)*0.81
             n.box(V(0,y-0.32,z),V(width,0.59,0.89),0x203e34)
             if j==6 {
@@ -131,18 +97,19 @@ final class Venue {
                     if j%2==0 {n.box(V(x,y,z+0.4),V(0.55,0.06,0.08),0x859086)}
                     continue
                 }
-                let a=rows[random(3)],b=V(x,y+0.51+Float(random(14))*0.012,z)
-                a.box(b,V(0.47,0.56,0.17),0x153b2e)
+                let a=rows[random(3)]
+                let b=V(x,y,z)
+                a.box(b+V(0,0.443,-0.16),V(0.484,0.69,0.083),0x214335)
                 if random(10)==0 {continue}
-                let c=palette[random(palette.count)],h=skins[random(4)]
-                a.oval(b+V(0,0,0.14),V(0.223,0.305,0.147),c,8)
-                for side:Float in [-1,1] {
-                    a.rod(b+V(side*0.16,0.16,0.16),b+V(side*0.235,-0.11,0.22),0.062,c,5)
-                    a.rod(b+V(side*0.235,-0.11,0.22),b+V(side*0.076,-0.17,0.34),0.042,h,5)
+                grounds.person(a,10+random(12),b,Float.pi+Float(random(12)-6)*0.064,0.79+Float(random(15))*0.011)
+            }
+            if j==0 || j==7 {
+                let h=y+0.74
+                for x:Float in [-0.46,-0.24,0,0.24,0.46] {
+                    let left=width*(x-0.058),rightEdge=width*(x+0.058)
+                    n.rod(V(left,h,z+0.52),V(rightEdge,h,z+0.52),0.018,0x89928b)
+                    for i in [left,rightEdge] {n.rod(V(i,h-0.75,z+0.52),V(i,h,z+0.52),0.018,0x89928b)}
                 }
-                let head=b+V(Float(random(9)-4)*0.01,0.35,0.18)
-                a.oval(head,V(0.108,0.14,0.12),h,8)
-                a.oval(head+V(0,0.082,-0.011),V(0.113,0.084,0.124),random(9)==0 ? 0xb5af9f:0x161621,8)
             }
         }
         for a in rows {let f=a.flattenedClone();f.castsShadow=false;n.addChildNode(f);crowd.append(f)}
@@ -178,6 +145,6 @@ final class Venue {
         camera.eulerAngles=SCNVector3(-0.282+zoom*0.008,follow.x*0.017,0)
         camera.camera!.fieldOfView=CGFloat(20.7+zoom*24)
         ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
-        for (i,n) in crowd.enumerated() {n.simdPosition.y=0.018*sin(g.clock*2.2+Float(i)*3)}
+        for (i,n) in crowd.enumerated() {n.simdPosition.y=0.009*sin(g.clock*2.2+Float(i)*3)}
     }
 }
