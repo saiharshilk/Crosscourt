@@ -3,6 +3,7 @@ import SceneKit
 import simd
 
 let app=NSApplication.shared
+let windowTest=CommandLine.arguments.contains("--window-test")
 let game=Match(Motion(assets.appendingPathComponent("motions.json")))
 let venue=Venue()
 let hud=HUD(game)
@@ -37,11 +38,16 @@ func capture(_ folder:String) {
         try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))
     }
     if CommandLine.arguments.contains("--movie") {
+        let audio=try! Soundstage(export:URL(fileURLWithPath:folder+"/audio.wav"))
+        game.sound={ audio.play($0,at:game.ball) }
         var n=0
         func frame() {
             autoreleasepool {
                 snap(String(format:"play%04d",n),true,1280,720)
+                audio.listen(game,venue.air.state.z)
+                try! audio.writeFrame()
                 n+=1
+                if n==170 {game.weather=3}
                 for _ in 0..<8 {game.step()}
             }
         }
@@ -65,14 +71,22 @@ func capture(_ folder:String) {
             frame()
             if game.state == .result {break}
         }
-        game.reset(.practice);game.close=true;game.feedX=0.99;game.feedZ=8.45
+        game.weather=4;game.reset(.practice);game.close=true;game.feedX=0.99;game.feedZ=8.45
         venue.draw(game,1)
         game.start();game.press(38);game.lift(38)
         for _ in 0..<60 {frame()}
+        audio.finish()
         print("Rendered",n,"frames and",hit,"returns")
         return
     }
     game.clock=6
+    if CommandLine.arguments.contains("--weather") {
+        for (i,name) in ["Sun","Clouds","Rain","Mist"].enumerated() {
+            game.weather=i+1
+            snap(name,true,1280,720)
+        }
+        return
+    }
     snap("Serve")
     snap("Retina",true,2560,1440)
     for view in ["Front","Side","Back"] {snap("Player"+view,false,720,980)}
@@ -128,6 +142,8 @@ if CommandLine.arguments.contains("--keys") {
         window.sendEvent(e)
     }
     func tap(_ k:UInt16){event(k,true);event(k,false)}
+    tap(17);tap(12);tap(34)
+    precondition(game.weather==1 && game.fast && game.showFPS)
     tap(53);precondition(game.paused)
     tap(19);precondition(game.mode == .practice && !game.paused)
     tap(11);tap(8);precondition(game.oneHand && game.close)
@@ -140,10 +156,33 @@ if CommandLine.arguments.contains("--keys") {
     print("Window events passed, including manual service")
     exit(0)
 }
-class Delegate:NSObject,NSApplicationDelegate {
+class Delegate:NSObject,NSApplicationDelegate,SCNSceneRendererDelegate {
+    private var count=0, start:Double=0, testStart:Double=0
+    private var previous:Double=0, frames=[Double]()
+    private let v=SCNView(frame:.zero,options:nil)
+    private var fast=false
+    func renderer(_ renderer:SCNSceneRenderer,didRenderScene scene:SCNScene,atTime time:TimeInterval) {
+        let now=CACurrentMediaTime()
+        if start==0 {start=now;testStart=now;previous=now;return}
+        if windowTest {
+            if now-testStart>=2 {frames.append((now-previous)*1000)}
+            previous=now
+            if now-testStart>=12 {
+                let times=frames.sorted()
+                print("SCNView",times.count,"frames after 2s warmup,",Double(times.count)*1000/times.reduce(0,+),"fps,", times[times.count*95/100],"ms p95 frame interval")
+                DispatchQueue.main.async {app.terminate(nil)}
+            }
+        }
+        count+=1
+        if now-start>=0.75 {
+            let rate=Int((Double(count)/(now-start)).rounded())
+            count=0;start=now
+            DispatchQueue.main.async {hud.fps=rate}
+        }
+    }
     var window:Window!
     var display:CADisplayLink!
-    var audio=[String:NSSound]()
+    var audio:Soundstage?
     var last:Double=0, accumulator:Double=0
     var idle=false
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
@@ -154,50 +193,63 @@ class Delegate:NSObject,NSApplicationDelegate {
         app.mainMenu=bar
         let screen=NSScreen.main!.visibleFrame
         let w=min(1440,screen.width*0.94,(screen.height-56)*1.64)
-        let bounds=NSRect(x:0,y:0,width:w,height:w/1.64)
+        let bounds=windowTest ? NSRect(x:0,y:0,width:1280,height:720):NSRect(x:0,y:0,width:w,height:w/1.64)
         window=Window(contentRect:bounds,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         window.title="Crosscourt";window.collectionBehavior = .fullScreenPrimary
         window.contentMinSize=NSSize(width:840,height:520)
         let root=NSView(frame:bounds)
         root.wantsLayer=true
-        let v=SCNView(frame:bounds,options:nil)
+        v.frame=bounds;v.delegate=self
         v.scene=venue.scene;v.pointOfView=venue.camera
         v.antialiasingMode = .multisampling4X;v.preferredFramesPerSecond=60
         v.rendersContinuously=false;v.autoresizingMask=[.width,.height]
         hud.frame=bounds;hud.autoresizingMask=[.width,.height]
         root.addSubview(v);root.addSubview(hud)
         window.contentView=root
-        for name in ["bounce","hit","power","step","point","cord"] {
-            let s=NSSound(contentsOf:assets.appendingPathComponent(name+".wav"),byReference:false)
-            s?.volume=0.44;audio[name]=s
-        }
-        game.sound={ [weak self] name in
-            guard let sound=self?.audio[name] else {return}
-            sound.stop();sound.play()
-        }
+        do { audio=try Soundstage() }
+        catch { NSLog("Audio unavailable, %@",error.localizedDescription) }
+        game.sound={ [weak self] name in self?.audio?.play(name,at:game.ball) }
         venue.draw(game,1)
-        window.center();window.makeKeyAndOrderFront(nil)
-        app.activate(ignoringOtherApps:true)
+        window.center()
+        if windowTest {
+            game.mute=true;game.showFPS=true
+            game.weather=CommandLine.arguments.contains("--rain") ? 3:1
+            game.fast=CommandLine.arguments.contains("--fast")
+            window.orderFront(nil)
+            print("Backing pixels",v.convertToBacking(v.bounds).size,"fast",game.fast,"weather",game.weather,"audio graph",audio != nil)
+            DispatchQueue.main.asyncAfter(deadline:.now()+20){app.terminate(nil)}
+        } else {
+            window.makeKeyAndOrderFront(nil)
+            app.activate(ignoringOtherApps:true)
+        }
         display=root.displayLink(target:self,selector:#selector(update))
         display.preferredFrameRateRange=CAFrameRateRange(minimum:30,maximum:60,preferred:60)
         display.add(to:.main,forMode:.common)
     }
     @objc func update(_ link:CADisplayLink) {
-        if !window.isKeyWindow && idle {last=link.timestamp;return}
+        if windowTest {
+            if game.state == .ready {game.press(49);game.lift(49)}
+            if game.wantsInput && game.queued==nil && game.remaining<0.7 {game.press(38);game.lift(38)}
+        }
+        if !windowTest && !window.isKeyWindow && idle {last=link.timestamp;return}
         idle = !window.isKeyWindow
         let delta=min(0.067,max(0,link.timestamp-last))
         last=link.timestamp
         accumulator+=delta
-        let prev=Int(game.players[0].phase*2)
+        if fast != game.fast {
+            fast=game.fast
+            v.antialiasingMode=fast ? .multisampling2X:.multisampling4X
+        }
         while accumulator>=Double(dt) {game.step();accumulator-=Double(dt)}
-        if game.players[0].stride>0.45 && prev != Int(game.players[0].phase*2) {game.sfx("step")}
+
         SCNTransaction.begin();SCNTransaction.animationDuration=0;SCNTransaction.disableActions=true
         venue.draw(game,Float(delta))
         SCNTransaction.commit()
+        audio?.listen(game,venue.air.state.z,!idle)
         hud.needsDisplay=true
 
     }
 }
 let delegate=Delegate()
-app.setActivationPolicy(.regular);app.delegate=delegate
+app.setActivationPolicy(windowTest ? .accessory:.regular);app.delegate=delegate
 app.run()
