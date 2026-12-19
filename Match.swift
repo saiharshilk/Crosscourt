@@ -170,7 +170,7 @@ final class Match {
         let i=receiver
         if mode != .match && i==1 {return}
         if var c=plan,c.tick-tick<52 {
-            if i==0,let shot=queued,c.shot != .overhead && c.shot != .volley {
+            if i==0,let shot=queued,c.shot != .overhead && (c.shot != .volley || (racketMode && shot == .slice)) {
                 c.shot=shot;plan=c
             }
             return
@@ -202,7 +202,7 @@ final class Match {
         let q:Stroke=i==0 ? queued ?? .drive : (rally%5==0 ? .slice:.top)
         let track:Int, shot:Stroke
         if air && ball.y>1.98 { track=6;shot = .overhead }
-        else if air {track=right ? 7:5;shot = .volley}
+        else if air {track=right ? 7:5;shot = i==0 && racketMode && q == .slice ? .slice:.volley}
         else if right {track=2;shot=q}
         else if q == .slice || q == .drop {track=5;shot=q}
         else {track=(i==0 && oneHand) || (i==1 && difficulty>1) ? 4:3;shot=q}

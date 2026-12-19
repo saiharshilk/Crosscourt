@@ -43,8 +43,13 @@ extension HUD {
                 let b=point(a);rect(b.x-3.5,b.y-3.5,7,7,accent,3.5)
             }
         }
-        rect(x+11,y+139,7,7,r.loss.isEmpty ? accent:0xffaf77,3.5)
-        text(r.simulationClock != nil ? "Simulated motion":r.loss.isEmpty ? "Phone + body tracked":"Tracking paused",x+25,y+143,12,mint)
+        let turn=r.pose?.profile==true || r.now-r.poseAt>0.18
+        rect(x+11,y+139,7,7,r.loss.isEmpty && !turn ? accent:0xffaf77,3.5)
+        text(r.simulationClock != nil ? "Simulated motion":r.loss.isEmpty ? (turn ? "Turn · Feet locked":"Phone + body tracked"):"Tracking paused",x+25,y+143,12,mint)
+        if r.mirror,r.stage==4,r.loss.isEmpty,let shot=r.reading,r.now-r.readAt<1.35 {
+            rect(x,y+161,178,32,ink,8)
+            text(shot.rawValue,x+89,y+177,14,accent,.bold,0.5)
+        }
         if r.mirror {mirrorGuide(r);return}
         if r.menu {menu();return}
         if !r.playing {

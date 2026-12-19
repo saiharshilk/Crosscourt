@@ -4,6 +4,7 @@ import CoreImage
 
 final class Racket {
     let g:Match,link=RacketLink(),camera=CourtCamera()
+    var window=SwingWindow(),reading:SwingRead?,readAt = -10.0
     var needsLevel=false
     var screen=ScreenFrame(),fit=WristFit()
     var fittedHand:CourtPose.Point?, elbowTarget:V?
@@ -26,11 +27,17 @@ final class Racket {
     var tossName:String {["Tap","Free hand","Automatic"][toss]}
     var simulationClock:Double?
     var now:Double {simulationClock ?? CACurrentMediaTime()}
+    // Allow a brief complete Vision dropout only during a moving swing
+    // with fresh video and phone packets. Never advance poseAt here.
+    var bridging:Bool {
+        stage>=1 && now-poseAt<=1.65 && now-previewAt<0.21 &&
+            now-phoneAt<0.21 && lastFlick>0 && now-lastFlick<0.55
+    }
     var loss:String {
         if !error.isEmpty {return error}
         if !focused {return "Return to Crosscourt"}
         if now-phoneAt>0.45 {return "Phone disconnected · Open Safari"}
-        if now-poseAt>0.45 || pose==nil {return "Step into view · Show both shoulders"}
+        if (now-poseAt>0.45 && !bridging) || pose==nil {return "Step into view · Show both shoulders"}
         return ""
     }
     var prompt:String {
@@ -92,7 +99,10 @@ final class Racket {
         camera.frame={ [weak self] image,body,time in DispatchQueue.main.async {
             guard let self=self,self.active,self.now-time<0.45 else {return}
             self.preview=image;self.previewAt=time
-            if let body=body {self.pose=body;self.poseAt=time}
+            if let body=body {
+                self.pose=body;self.poseAt=time
+                self.window.observe(body,self.g.leftGrip,self.neutral?.width ?? body.width,time)
+            }
         }}
         link.start()
     }
@@ -102,7 +112,7 @@ final class Racket {
         g.setup();g.paused=true
     }
     func reset(){
-        pause();fit=WristFit();screen=ScreenFrame();fittedHand=nil;elbowTarget=nil;lastPoseStamp = -1;started=false;neutralUp = .zero;twist = .zero;stage=0;neutral=nil;patterns=[];stillSince=0;peak = .zero;coolUntil=0
+        pause();window=SwingWindow();reading=nil;fit=WristFit();screen=ScreenFrame();fittedHand=nil;elbowTarget=nil;lastPoseStamp = -1;started=false;neutralUp = .zero;twist = .zero;stage=0;neutral=nil;patterns=[];stillSince=0;peak = .zero;coolUntil=0
     }
     func key(_ k:Int) {
         if k==5 {NSWorkspace.shared.open(assets.appendingPathComponent("Racket setup.txt"));return}
@@ -153,12 +163,13 @@ final class Racket {
         } else {g.bodyInput=mix(g.bodyInput,move,0.17)}
         if g.state == .ready {
             if readyAt==nil {readyAt=g.clock}
-            let high=p.raised(!g.leftGrip)
+            let high = now-poseAt<0.18 && !p.profile && p.raised(!g.leftGrip)
             if (toss==1 && high && !raised) || (toss==2 && g.clock-(readyAt ?? g.clock)>2) {g.start();readyAt=nil}
             raised=high
         } else {readyAt=nil}
     }
     static func movement(_ p:CourtPose,_ base:CourtPose)->V {
+        guard !p.profile else {return .zero}
         // A torso turn changes apparent width and can move just one
         // shoulder. Require both shoulders and a separate body landmark.
         let w=max(0.13,base.width)
@@ -217,7 +228,7 @@ final class Racket {
         if tapped {tap();return}
         if stage==0 {
             needsLevel=packet.angles.map{abs(ScreenFrame.attitude($0).act(right).z)<0.76} ?? false
-            if needsLevel || speed>22 || simd_length(down)<4 {stillSince=0;return}
+            if p.profile || needsLevel || speed>22 || simd_length(down)<4 {stillSince=0;return}
             if stillSince==0 {stillSince=stamp;gravity=down;baseSamples=0;centreSum = .zero;widthSum=0}
             gravity=mix(gravity,down,0.12)
             baseSamples+=1;centreSum+=p.center;widthSum+=p.width
@@ -228,6 +239,14 @@ final class Racket {
                 neutral=base;neutralUp=direction(gravity);twist = .zero;stage=1;armed=true
             }
             return
+        }
+        if playing,g.state == .live,g.wantsInput,g.release != nil,stamp<coolUntil-0.30,
+           let side=g.forehand,hasScreen,g.queued != .slice {
+            let follow=window.read(stamp,screen.normal,side,speed,simd_length(patterns[2]))
+            if follow.cut && follow.forehand==side {
+                g.queued = .slice;g.spinEstimate=Stroke.slice.spin*(0.48+0.6*g.power)
+                g.predict()
+            }
         }
         if playing && g.wantsInput && g.release != nil && stamp<coolUntil-0.30 && speed>peakSpeed {
             // Keep the first crossing for timing and update speed from the
@@ -247,10 +266,22 @@ final class Racket {
             }
             return
         }
-        guard playing,let base=neutral else {return}
+        guard let base=neutral else {return}
+        let templateFore=simd_dot(direction(rate),direction(patterns[0]))>simd_dot(direction(rate),direction(patterns[1]))
+        let gesture=window.read(stamp,hasScreen ? screen.normal:nil,templateFore,speed,simd_length(patterns[2]))
+        if mirror {
+            // Let the wrist descend before committing to a slice. Keep
+            // the peak label visible during the return to ready position.
+            if speed<22 {peakSpeed=0}
+            if speed>38 && (speed>peakSpeed || (gesture.cut && stamp-readAt<0.24)) {
+                peakSpeed=max(peakSpeed,speed);reading=gesture;readAt=stamp
+            }
+            return
+        }
+        guard playing else {return}
         if speed<20 && g.state == .ready && simd_length(down)>5 {gravity=mix(gravity,down,0.01)}
         let serving=g.state == .toss
-        let reference=serving ? patterns[2]:(simd_dot(direction(rate),direction(patterns[0]))>simd_dot(direction(rate),direction(patterns[1])) ? patterns[0]:patterns[1])
+        let reference=serving ? patterns[2]:(gesture.forehand ? patterns[0]:patterns[1])
         let strength=simd_length(reference)
         let delay=Float(min(0.06,max(0,now-stamp)))
         let window:Float=g.mode.strict ? 0.095:0.30
@@ -262,11 +293,12 @@ final class Racket {
         let roll=simd_cross(direction(gravity),direction(down))
         let wrist=g.leftGrip ? p.lw:p.rw
         let height=wrist.map{(p.center.y-$0.y)/base.width} ?? 0
-        let lift=limit((hasScreen ? screen.normal.y*0.85:roll.x*0.65+roll.z*sign*0.55)+height*0.45,-1,1)
+        let face=hasScreen && screen.normal.z>0.38 ? -screen.normal:screen.normal
+        let lift=limit((hasScreen ? face.y*0.85:roll.x*0.65+roll.z*sign*0.55)+height*0.45,-1,1)
         let strengthRatio=limit(speed/max(110,strength))
-        let shot:Stroke=serving ? .serve:lift>0.65 && strengthRatio<0.8 ? .lob:lift>0.15 ? .top:lift < -0.18 ? (strengthRatio<0.53 ? .drop:.slice):.drive
-        let side=reference==patterns[0]
-        let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+(hasScreen ? screen.normal.x*sign*0.84:roll.y*0.72)+(p.tilt-base.tilt)*0.4,-1,1)
+        let shot:Stroke=serving ? .serve:gesture.cut ? .slice:lift>0.65 && strengthRatio<0.8 ? .lob:lift>0.15 ? .top:lift < -0.18 ? (strengthRatio<0.53 ? .drop:.slice):.drive
+        let side=serving || gesture.forehand
+        let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+(hasScreen ? face.x*sign*0.84:roll.y*0.72)+(p.tilt-base.tilt)*0.4,-1,1)
         let aim=V(aimX,0,limit(0.55-strengthRatio+lift*0.25,-1,1))
         let spin=shot.spin*(0.48+strengthRatio*0.6)
         g.swing(shot,strengthRatio,aim,yaw*sign*0.95,speed*0.0174533*0.68*3.6,spin,side,delay)

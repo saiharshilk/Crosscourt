@@ -12,6 +12,50 @@ func checkRacket(_ g:Match) {
     precondition(abs(frame.normal.x)>0.69 && abs(simd_dot(frame.normal,frame.shaft))<0.0001)
     let r=Racket(g)
     let base=CourtPose(left:.init(0.36,0.48),right:.init(0.64,0.48),lw:nil,rw:nil,le:nil,re:nil,hips:.init(0.5,0.88),nose:nil)
+    var tracker=TurnTracker()
+    func observe(_ time:Double,_ profile:Bool)->CourtPose? {
+        tracker.resolve(time) { key,_ in
+            switch key {
+            case .leftShoulder:return profile ? nil:base.left
+            case .rightShoulder:return profile ? base.center:base.right
+            case .neck:return base.center
+            case .rightWrist:return .init(0.24,0.52)
+            default:return nil
+            }
+        }
+    }
+    precondition(observe(0,true)==nil)
+    precondition(observe(1,false)?.profile==false)
+    let partial=observe(2.4,true)
+    precondition(partial?.profile==true && partial?.width==base.width && partial?.rw?.x==0.24)
+    precondition(observe(2.6,false)?.profile==false)
+    precondition(observe(5.8,true)==nil)
+    print("Single shoulder, reacquisition and profile expiry passed")
+    var turned=base
+    turned.profile=true;turned.left.x+=0.15;turned.right.x+=0.15;turned.hips?.x+=0.15
+    precondition(Racket.movement(turned,base) == .zero)
+    let probe=Racket(g)
+    probe.pose=base;probe.stage=4;probe.simulationClock=5;probe.poseAt=3.8
+    probe.phoneAt=5;probe.previewAt=5;probe.lastFlick=4.9
+    precondition(probe.loss.isEmpty)
+    probe.previewAt=4.5;precondition(!probe.loss.isEmpty)
+    probe.previewAt=5;probe.poseAt=3.2;precondition(!probe.loss.isEmpty)
+    // Synthetic inputs in the demonstrated order, in shoulder-width units.
+    let examples:[(Float,Float,Float,Float,Float,SwingRead)]=[
+        (0.8,0.3,0.1,-1,90,.fore),(-0.7,0.3,0.1,1,90,.back),
+        (0.3,-0.5,-0.7,-1,130,.serve),(0.7,0.2,0,-1,80,.fore),
+        (-0.6,0.2,0,1,110,.back),(0.4,-0.6,-0.8,-1,120,.serve),
+        (0.7,0,0.5,-1,70,.foreCut),(-0.6,0,0.5,1,80,.backCut),
+        (0.4,-0.8,-0.4,-1,210,.smash)]
+    for (x,a,b,z,speed,expected) in examples {
+        var history=SwingWindow(),body=base
+        body.rw=base.center+CourtPose.Point(x,a)*base.width
+        history.observe(body,false,base.width,1)
+        body.rw=base.center+CourtPose.Point(x,b)*base.width
+        history.observe(body,false,base.width,1.2)
+        precondition(history.read(1.2,V(0,0,z),true,speed,125)==expected)
+    }
+    print("Nine synthetic swings and bounded camera dropout passed")
     var occlusion=base,fit=WristFit()
     occlusion.re = .init(0.74,0.61);occlusion.rw = .init(0.84,0.69)
     _=fit.measure(occlusion,false,1)
