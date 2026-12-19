@@ -5,6 +5,15 @@ import CoreImage
 final class Racket {
     let g:Match,link=RacketLink(),camera=CourtCamera()
     var window=SwingWindow(),reading:SwingRead?,readAt = -10.0
+    // Integrated angular travel. Opposing jitter cancels and one spike
+    // cannot reach the threshold. Timestamps on the phone are milliseconds.
+    var path:[(Double,V)]=[]
+    func travel(_ rate:V,_ elapsed:Float,_ stamp:Double)->V {
+        path.removeAll {stamp-$0.0>0.52}
+        let step=rate*min(0.06,max(0,elapsed))
+        path.append((stamp,step/max(1,simd_length(step)/3)))
+        return path.reduce(V.zero){$0+$1.1}
+    }
     var needsLevel=false
     var screen=ScreenFrame(),fit=WristFit()
     var fittedHand:CourtPose.Point?, elbowTarget:V?
@@ -22,7 +31,7 @@ final class Racket {
     var started=false, stepSince=0.0,stepSign:Float=0
     var lastUp=V.zero,lastTime:Double=0
     var wrist=V.zero, twist=V.zero, neutralUp=V.zero, arm=V.zero
-    var level:Float=0, lastFlick=0.0, baseSamples=0
+    var calibrationSpeed:Float=0,servePeak:Float=0,level:Float=0, lastFlick=0.0, baseSamples=0
     var centreSum=SIMD2<Float>.zero,widthSum:Float=0
     var tossName:String {["Tap","Free hand","Automatic"][toss]}
     var simulationClock:Double?
@@ -72,7 +81,7 @@ final class Racket {
     }
     init(_ game:Match) {g=game}
     func pause() {
-        playing=false;stepSince=0;stepSign=0;g.paused=true;g.keys.removeAll();g.bodyInput = .zero;readyAt=nil;armed=false
+        path.removeAll();playing=false;stepSince=0;stepSign=0;g.paused=true;g.keys.removeAll();g.bodyInput = .zero;readyAt=nil;armed=false
     }
     func makeQR(_ url:String) {
             let filter=CIFilter(name:"CIQRCodeGenerator")!
@@ -131,6 +140,7 @@ final class Racket {
         guard stage==4 && loss.isEmpty else {return}
         if playing && (g.state == .live || g.state == .toss) {pause();return}
         if !playing {
+            path.removeAll()
             let first = !started
             started=true;playing=true;menu=false;g.paused=false;coolUntil=now+0.16
             if first && toss==0 && g.state == .ready {g.start()}
@@ -222,8 +232,11 @@ final class Racket {
         screen.sample(packet.angles,stamp,gap,g.leftGrip,reset:stage==0 && simd_length(rate)<22)
         updateWrist(rate,down,gap)
         let speed=simd_length(rate)
-        level=max(speed,level*0.84)
-        if speed>38 {lastFlick=stamp}
+        if gap>0.15 || tapped {path.removeAll()}
+        let arc=travel(rate,elapsed>0 && elapsed<0.15 ? elapsed:Float(gap),stamp)
+        level=simd_length(arc)
+        let moved=level>=7
+        if moved {lastFlick=stamp}
         guard loss.isEmpty,let p=pose else {return}
         if tapped {tap();return}
         if stage==0 {
@@ -242,38 +255,31 @@ final class Racket {
         }
         if playing,g.state == .live,g.wantsInput,g.release != nil,stamp<coolUntil-0.30,
            let side=g.forehand,hasScreen,g.queued != .slice {
-            let follow=window.read(stamp,screen.normal,side,speed,simd_length(patterns[2]))
+            let follow=window.read(stamp,screen.normal,side,speed,servePeak)
             if follow.cut && follow.forehand==side {
                 g.queued = .slice;g.spinEstimate=Stroke.slice.spin*(0.48+0.6*g.power)
                 g.predict()
             }
         }
-        if playing && g.wantsInput && g.release != nil && stamp<coolUntil-0.30 && speed>peakSpeed {
-            // Keep the first crossing for timing and update speed from the
-            // following 120 ms so a fast swing isn't scored at its threshold.
-            peakSpeed=speed
-            let strength=simd_length(patterns[g.state == .toss ? 2 : (g.forehand==true ? 0:1)])
-            g.power=limit(speed/max(110,strength))
-            g.swingEstimate=speed*0.0174533*0.68*3.6
-            g.spinEstimate=(g.queued ?? .drive).spin*(0.48+0.6*g.power)
-        }
-        guard !menu && stamp>=coolUntil else {return}
+        guard !menu && stamp>=coolUntil else {path.removeAll();return}
         if speed<22 {armed=true}
         if stage<4 {
-            if speed>simd_length(peak) && armed {peak=rate}
-            if speed<25 && simd_length(peak)>38 {
-                patterns.append(peak);stage+=1;peak = .zero;armed=false;coolUntil=stamp+0.32
+            if armed {calibrationSpeed=max(calibrationSpeed,speed)}
+            if armed && moved && simd_length(arc)>simd_length(peak) {peak=arc}
+            if speed<10 && peak != .zero {
+                if stage==3 {servePeak=calibrationSpeed}
+                calibrationSpeed=0;path.removeAll();patterns.append(peak);stage+=1;peak = .zero;armed=false;coolUntil=stamp+0.32
             }
             return
         }
         guard let base=neutral else {return}
-        let templateFore=simd_dot(direction(rate),direction(patterns[0]))>simd_dot(direction(rate),direction(patterns[1]))
-        let gesture=window.read(stamp,hasScreen ? screen.normal:nil,templateFore,speed,simd_length(patterns[2]))
+        let templateFore=simd_dot(direction(arc),direction(patterns[0]))>simd_dot(direction(arc),direction(patterns[1]))
+        let gesture=window.read(stamp,hasScreen ? screen.normal:nil,templateFore,speed,servePeak)
         if mirror {
             // Let the wrist descend before committing to a slice. Keep
             // the peak label visible during the return to ready position.
             if speed<22 {peakSpeed=0}
-            if speed>38 && (speed>peakSpeed || (gesture.cut && stamp-readAt<0.24)) {
+            if moved && (speed>peakSpeed || (gesture.cut && stamp-readAt<0.24)) {
                 peakSpeed=max(peakSpeed,speed);reading=gesture;readAt=stamp
             }
             return
@@ -282,25 +288,25 @@ final class Racket {
         if speed<20 && g.state == .ready && simd_length(down)>5 {gravity=mix(gravity,down,0.01)}
         let serving=g.state == .toss
         let reference=serving ? patterns[2]:(gesture.forehand ? patterns[0]:patterns[1])
-        let strength=simd_length(reference)
         let delay=Float(min(0.06,max(0,now-stamp)))
         let window:Float=g.mode.strict ? 0.095:0.30
-        guard armed,speed>max(32,min(58,strength*0.32)),g.wantsInput,
-              abs(g.remaining-0.14+delay)<=window,g.release==nil else {return}
-        armed=false;peakSpeed=speed;coolUntil=stamp+0.42
+        guard g.wantsInput,g.release==nil,
+              serving ? g.remaining<=0.95:abs(g.remaining-0.14+delay)<=window else {
+            path.removeAll();return
+        }
+        guard moved else {return}
+        path.removeAll();coolUntil=stamp+0.42
         let sign:Float=g.leftGrip ? -1:1
-        let yaw=simd_dot(direction(gravity),direction(rate))
+        let yaw=simd_dot(direction(gravity),direction(arc))
         let roll=simd_cross(direction(gravity),direction(down))
         let wrist=g.leftGrip ? p.lw:p.rw
         let height=wrist.map{(p.center.y-$0.y)/base.width} ?? 0
         let face=hasScreen && screen.normal.z>0.38 ? -screen.normal:screen.normal
         let lift=limit((hasScreen ? face.y*0.85:roll.x*0.65+roll.z*sign*0.55)+height*0.45,-1,1)
-        let strengthRatio=limit(speed/max(110,strength))
-        let shot:Stroke=serving ? .serve:gesture.cut ? .slice:lift>0.65 && strengthRatio<0.8 ? .lob:lift>0.15 ? .top:lift < -0.18 ? (strengthRatio<0.53 ? .drop:.slice):.drive
+        let shot:Stroke=serving ? .serve:gesture.cut ? .slice:lift>0.65 ? .lob:lift>0.15 ? .top:lift < -0.55 ? .drop:lift < -0.18 ? .slice:.drive
         let side=serving || gesture.forehand
         let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+(hasScreen ? face.x*sign*0.84:roll.y*0.72)+(p.tilt-base.tilt)*0.4,-1,1)
-        let aim=V(aimX,0,limit(0.55-strengthRatio+lift*0.25,-1,1))
-        let spin=shot.spin*(0.48+strengthRatio*0.6)
-        g.swing(shot,strengthRatio,aim,yaw*sign*0.95,speed*0.0174533*0.68*3.6,spin,side,delay)
+        let aim=V(aimX,0,lift*0.25)
+        g.swing(shot,aim,serving ? 0:yaw*sign*0.95,side,delay)
     }
 }

@@ -78,9 +78,9 @@ extension HUD {
         }
         rect(x+18,y+241,246,1,surface)
         text("Wrist motion",x+18,y+259,12,mint)
-        text(r.now-r.lastFlick<0.65 ? "Detected":"\(Int(r.level))°/s",x+262,y+259,12,accent,.bold,1)
+        text(r.now-r.lastFlick<0.65 ? "Detected":"Ready",x+262,y+259,12,accent,.bold,1)
         rect(x+18,y+275,246,6,surface,3)
-        rect(x+18,y+275,246*CGFloat(limit(r.level/110)),6,accent,3)
+        rect(x+18,y+275,246*CGFloat(limit(r.level/7)),6,accent,3)
         rect(x,y+308,282,39,ink,9)
         let degrees=Int((acos(limit(-r.screen.normal.z,-1,1))*180/Float.pi).rounded())
         text(r.hasScreen ? "Screen linked  ·  Face "+String(degrees)+"°":"Tilt only · Check motion access",x+17,y+327,13,r.hasScreen ? accent:mint)

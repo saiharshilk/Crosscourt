@@ -64,6 +64,10 @@ extension HUD {
             let prompt=r.toss==1 ? "Raise your free hand":r.toss==2 ? "Starting automatically":"Tap phone to start"
             rect(w/2-135,h-79,270,46,ink,8)
             text(prompt,w/2,h-56,16,accent,.bold,0.5)
+        } else if g.wantsInput && g.state == .toss {
+            let cue=g.release != nil ? "Serve registered":g.remaining>0.95 ? "Get ready":"Swing through gently"
+            rect(w/2-135,h-79,270,46,ink,8)
+            text(cue,w/2,h-56,16,accent,.bold,0.5)
         } else if g.wantsInput {meter()}
         if r.playing && g.clock-g.reportTime<3.2 && !g.report.isEmpty {
             rect(w/2-285,22,570,40,ink,7)

@@ -76,12 +76,12 @@ func checkRacket(_ g:Match) {
         seq+=1
         let t=r.now
         r.poseAt=t
-        r.input(Packet(id:"test",seq:seq,time:t,rate:[x,y,z],gravity:[0,9.8,0],acceleration:[0,0,0],tap:0),t)
+        r.input(Packet(id:"test",seq:seq,time:Double(seq)*20,rate:[x,y,z],gravity:[0,9.8,0],acceleration:[0,0,0],tap:0),t)
     }
     for _ in 0..<9 {packet(0,0,0)};r.stillSince-=1.3;packet(0,0,0)
     precondition(r.stage==1)
     for sign:Float in [1,-1,1] {
-        r.coolUntil=0;packet(0,0,0);packet(46*sign,7,4);packet(0,0,0)
+        r.coolUntil=0;packet(0,0,0);for _ in 0..<20 {packet(20*sign,0,0)};packet(0,0,0)
     }
     precondition(r.stage==4 && r.patterns.count==3 && !r.playing)
     precondition(r.mirror)
@@ -103,14 +103,36 @@ func checkRacket(_ g:Match) {
     for _ in 0..<60 {g.humanMove(c)}
     precondition(g.players[0].pos==start)
     r.key(45)
+    // Compare real first bounces for gentle and brisk wrist paths on
+    // opposite boxes, including the reported 280 ms early release.
+    for box in 0...1 {
+        for remaining:Float in [0.89,0.42,0.06] {
+            var landing:V?
+            for rate:Float in [20,400] {
+                g.reset(.serve);g.drill=box;g.setup();r.pause();r.started=false;r.tap()
+                while g.remaining>remaining {g.step()}
+                r.coolUntil=0
+                for _ in 0..<10 {packet(0,0,0)}
+                precondition(g.release==nil)
+                for _ in 0..<20 {packet(rate,0,0)}
+                precondition(g.release != nil)
+                for _ in 0..<480 where g.state != .result {g.step()}
+                precondition(g.result=="In" && !g.report.contains("km/h"))
+                let spot=g.flight!.landing
+                if let previous=landing {precondition(simd_distance(spot,previous)<0.001)}
+                landing=spot
+            }
+        }
+    }
+    print("12 assisted serves landed in, matching depth and position across wrist speeds")
     for left in [false,true] {
         g.leftGrip=left
         g.reset(.serve);r.pause();r.started=false;r.tap()
         precondition(g.state == .toss)
-        while g.remaining>0.14 {g.step()}
-        r.coolUntil=0;packet(0,0,0);packet(43,10,5)
+        while g.remaining>0.42 {g.step()}
+        r.coolUntil=0;packet(0,0,0);for _ in 0..<20 {packet(20,0,0)}
         precondition(g.release != nil)
-        for _ in 0..<100 {g.step()}
+        for _ in 0..<120 {g.step()}
         precondition(!g.report.isEmpty && g.rally==1)
         r.phoneAt-=1;r.update(true)
         precondition(g.paused && !r.playing)
@@ -123,12 +145,12 @@ func checkRacket(_ g:Match) {
     r.pause();r.started=false;r.tap()
     for _ in 0..<650 {
         if g.wantsInput && g.remaining<0.155 && g.release==nil {
-            r.coolUntil=0;packet(0,0,0);packet(41,9,6)
+            r.coolUntil=0;packet(0,0,0);for _ in 0..<12 {packet(41,9,6)}
         }
         g.step()
         if g.rally==2 {break}
     }
-    precondition(g.rally==2 && g.report.contains("rpm"))
+    precondition(g.rally==2 && g.report.contains("deep"))
     r.update(false);precondition(!r.playing && g.paused)
     r.focused=true;r.poseAt=r.now;r.phoneAt=r.now
     g.reset(.match);r.pause();r.toss=1;r.tap()

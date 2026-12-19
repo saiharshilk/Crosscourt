@@ -12,15 +12,15 @@ struct Contact {
 final class Match {
     var racketMode=false, leftGrip=false, lockFeet=false
     var bodyInput=V.zero, motionAim=V.zero
-    var sideCurve:Float=0, spinEstimate:Float=0, swingEstimate:Float=0
+    var sideCurve:Float=0, spinEstimate:Float=0
     var forehand:Bool?
     var report="", reportTime:Float = -10
     func grip(_ p:V,_ i:Int)->V { i==0 && racketMode && leftGrip ? V(-p.x,p.y,p.z):p }
-    func swing(_ stroke:Stroke,_ pace:Float,_ aim:V,_ curve:Float,_ estimate:Float,_ spin:Float,_ side:Bool,_ delay:Float) {
-        guard racketMode && !paused && wantsInput && release==nil && remaining<0.53 else {return}
-        motionAim=aim;power=max(0.01,limit(pace));queued=stroke
+    func swing(_ stroke:Stroke,_ aim:V,_ curve:Float,_ side:Bool,_ delay:Float) {
+        guard racketMode && !paused && wantsInput && release==nil && remaining<(state == .toss ? 0.96:0.53) else {return}
+        motionAim=aim;power=state == .toss ? 0.25:0.42;queued=stroke
         release=remaining-0.14+delay
-        sideCurve=curve;spinEstimate=spin;swingEstimate=estimate;forehand=side
+        sideCurve=curve;spinEstimate=stroke.spin*(0.48+0.6*power);forehand=side
         if state == .live {predict()}
     }
     var weather=0, fast=false, showFPS=false
@@ -115,6 +115,7 @@ final class Match {
     }
     func timing()->Float? {
         if racketMode {
+            if state == .toss {return queued == .serve ? 0:nil}
             guard let d=release,abs(d)<=(mode.strict ? 0.095:0.30) else {return nil}
             return d
         }
@@ -137,7 +138,7 @@ final class Match {
         if tracked {
             let spot=f.landing
             let zone=f.net>0 ? "Net":String(format:"%.1f m %@  ·  %.1f m deep",abs(spot.x),spot.x<0 ? "left":"right",abs(spot.z))
-            report=String(format:"Swing ≈%.0f km/h  ·  %@ ≈%.0f rpm  ·  ",swingEstimate,shot.rawValue,abs(spinEstimate)*9.5493)+label()+"  ·  "+zone
+            report=shot.rawValue+"  ·  "+(shot == .serve ? "Assisted":label())+"  ·  "+zone
             reportTime=clock
         }
         flight=f;ball=from;tick=0;receiver=1-i;rally+=1;state = .live
@@ -155,9 +156,12 @@ final class Match {
         var pace:Float=second ? 0:0.32, err:Float=0
         if i==0 {
             guard let delta=timing() else {finish(1,"Missed serve",label());return}
-            target.x+=aimX*1.31;target.z+=aimZ*0.69
+            if racketMode {
+                target.x = -box*2.05+aimX*0.78
+                target.z = -4.9
+            } else {target.x+=aimX*1.31;target.z+=aimZ*0.69}
             pace=power;err=limit(delta,-0.36,0.36)*3.8
-            feedback=mode.strict || power>0 ? label():"Control";stamp=clock
+            feedback=racketMode ? "Assisted serve":mode.strict || power>0 ? label():"Control";stamp=clock
         } else {
             target.x+=Float.random(in:-0.48...0.48);pace=0.12+Float(difficulty)*0.13
             if mode == .receive {target.x = -box*serveX; pace=0.21}
