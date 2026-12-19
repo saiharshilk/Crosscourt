@@ -15,7 +15,9 @@ async function test(){
  const sample={rotationRate:{alpha:1,beta:2,gamma:3},accelerationIncludingGravity:{x:0,y:9.8,z:0}}
  await listeners.devicemotion(sample);assert.equal(sent.length,0)
  await ui['#go'].onclick();assert.equal(page.document.body.className,'live')
+ listeners.deviceorientation({alpha:45,beta:0,gamma:-90})
  await listeners.devicemotion(sample);assert.deepEqual(sent[0].rate,[1,2,3])
+ assert.deepEqual(sent[0].angles,[45,0,-90])
  await ui['#go'].onclick();await listeners.devicemotion(sample)
  assert.equal(sent[1].tap,1);assert.equal(sent[1].id,sent[0].id)
  const inFlight=listeners.devicemotion(sample)

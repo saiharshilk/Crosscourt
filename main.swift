@@ -68,7 +68,8 @@ func capture(_ folder:String) {
                 r.pose=CourtPose(left:.init(0.34,0.45),right:.init(0.66,0.45),lw:.init(0.24,0.83),rw:.init(x,y),le:.init(0.28,0.66),re:.init(0.72+yaw*0.1,0.62-pitch*0.18),hips:.init(0.5,0.88),nose:.init(0.5,0.22))
                 let acc:[Float]=[-9.8*sin(yaw),9.8*cos(yaw)*cos(pitch),9.8*sin(pitch)]
                 let gyro:[Float]=[yaw>0 ? rate:yaw<0 ? -rate:0,pitch>0 ? rate:0,0]
-                r.input(Packet(id:"demo",seq:i,time:t*1000,rate:gyro,gravity:acc,acceleration:[0,0,0],tap:0),now)
+                let angles:[Float]=[yaw*64,pitch*145,-90]
+                r.input(Packet(id:"demo",seq:i,time:t*1000,rate:gyro,gravity:acc,acceleration:[0,0,0],tap:0,angles:angles),now)
                 r.update(true)
                 snap(String(format:"mirror%03d",i),true,1280,720)
             }
@@ -89,6 +90,24 @@ func capture(_ folder:String) {
         snap("Mirror",true,1280,720)
         r.phoneAt=r.now;r.poseAt=r.now;r.wrist=V(0.64,-0.5,0.23);r.level=78
         snap("Flick",true,1280,720)
+        // Hand-entered normalized landmarks for the two reference poses.
+        // No photo or camera data is read by this capture path.
+        r.simulationClock=20;r.level=0;r.phoneAt=20;r.poseAt=20;r.stage=4;r.arm = .zero
+        r.pose=CourtPose(left:.init(0.11,0.413),right:.init(0.401,0.41),lw:nil,rw:.init(0.732,0.753),le:nil,re:.init(0.57,0.57),hips:nil,nose:.init(0.25,0.21))
+        r.screen.sample([0,0,-90],20,0.1,false,reset:true)
+        r.update(true);snap("ForehandGrip",true,1440,900)
+        r.simulationClock=21;r.phoneAt=21;r.poseAt=21
+        r.pose=CourtPose(left:.init(0.38,0.46),right:.init(0.56,0.53),lw:nil,rw:.init(0.51,0.38),le:nil,re:.init(0.65,0.55),hips:nil,nose:.init(0.42,0.30))
+        for _ in 0..<24 {r.screen.sample([-90,72,0],21,0.04,false,reset:false);r.update(true)}
+        snap("ServeGrip",true,1440,900)
+        for a:[Float] in [[0,0,-90],[0,90,-90],[27,12,-90],[0,5,-40]] {
+            for _ in 0..<10 {r.screen.sample(a,21,0.05,false,reset:false)}
+            venue.draw(game,1,r)
+            let rot=venue.athletes[0].racket.simdOrientation
+            precondition(abs(simd_dot(rot.act(front),r.screen.normal))>0.999)
+            precondition(simd_dot(rot.act(up),r.screen.shaft)>0.999)
+        }
+        print("3D string bed and shaft matched four simulated phone orientations")
         return
     }
     if CommandLine.arguments.contains("--stereo") {

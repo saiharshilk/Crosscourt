@@ -4,6 +4,11 @@ import CoreImage
 
 final class Racket {
     let g:Match,link=RacketLink(),camera=CourtCamera()
+    var needsLevel=false
+    var screen=ScreenFrame(),fit=WristFit()
+    var fittedHand:CourtPose.Point?, elbowTarget:V?
+    var lastPoseStamp = -1.0
+    var hasScreen:Bool {screen.calibrated && now-screen.lastAngleTime<0.55}
     var active=true, paired=false, focused=true,playing=false, menu=false
     var qr:NSImage?, certificate:URL?, preview:CGImage?
     var pose:CourtPose?, neutral:CourtPose?
@@ -30,13 +35,31 @@ final class Racket {
     }
     var prompt:String {
         let sign:Float=g.leftGrip ? -1:1
-        var target=V(0.41,1.08,-0.48)
-        if let p=pose,let hand=g.leftGrip ? p.lw:p.rw {
-            let scale:Float=0.43/max(0.14,p.width)
-            target.x=limit((hand.x-p.center.x)*scale*sign,-0.25,0.76)
-            target.y=limit(1.41-(hand.y-p.center.y)*scale,0.82,1.96)
+        if let p=pose {
+            if lastPoseStamp != poseAt {
+                fittedHand=fit.measure(p,g.leftGrip,poseAt);lastPoseStamp=poseAt
+            }
+            // Convert camera pixels to metres from the shoulder, correcting
+            // the 4:3 aspect ratio. Do not inflate reach during a torso turn.
+            let width=max(0.10,p.width,(neutral?.width ?? 0)*0.8)
+            let scale:Float=0.43/width
+            let sh=g.leftGrip ? p.left:p.right
+            func position(_ v:CourtPose.Point)->V {
+                V(0.20+(v.x-sh.x)*scale*sign,1.305-(v.y-sh.y)*scale*0.75,-0.25)
+            }
+            if let elbow=g.leftGrip ? p.le:p.re {
+                let goal=position(elbow)
+                elbowTarget=mix(elbowTarget ?? goal,goal,0.42)
+            } else {elbowTarget=nil}
+            if let hand=fittedHand {
+                var target=position(hand)
+                let high=ease((target.y-1.30)/0.23)
+                let reach=limit(abs(target.x-0.21)/0.64)
+                target.z = -0.48+reach*0.34+high*0.32
+                target.z=min(target.z,-0.09)
+                arm=mix(arm,target,arm == .zero ? 1:0.44)
+            }
         }
-        arm=mix(arm,target,arm == .zero ? 1:0.29)
         if !loss.isEmpty {return loss}
         return ["Hold still in a comfortable grip","Make a short forehand","Make a short backhand","Make a compact serve motion","Tap the phone to resume"][stage]
     }
@@ -79,7 +102,7 @@ final class Racket {
         g.setup();g.paused=true
     }
     func reset(){
-        pause();started=false;neutralUp = .zero;twist = .zero;stage=0;neutral=nil;patterns=[];stillSince=0;peak = .zero;coolUntil=0
+        pause();fit=WristFit();screen=ScreenFrame();fittedHand=nil;elbowTarget=nil;lastPoseStamp = -1;started=false;neutralUp = .zero;twist = .zero;stage=0;neutral=nil;patterns=[];stillSince=0;peak = .zero;coolUntil=0
     }
     func key(_ k:Int) {
         if k==5 {NSWorkspace.shared.open(assets.appendingPathComponent("Racket setup.txt"));return}
@@ -185,6 +208,7 @@ final class Racket {
         }
         lastUp=abs(simd_length(down)-9.81)<1.2 ? direction(down):.zero
         lastTime=packet.time
+        screen.sample(packet.angles,stamp,gap,g.leftGrip,reset:stage==0 && simd_length(rate)<22)
         updateWrist(rate,down,gap)
         let speed=simd_length(rate)
         level=max(speed,level*0.84)
@@ -192,7 +216,8 @@ final class Racket {
         guard loss.isEmpty,let p=pose else {return}
         if tapped {tap();return}
         if stage==0 {
-            if speed>22 || simd_length(down)<4 {stillSince=0;return}
+            needsLevel=packet.angles.map{abs(ScreenFrame.attitude($0).act(right).z)<0.76} ?? false
+            if needsLevel || speed>22 || simd_length(down)<4 {stillSince=0;return}
             if stillSince==0 {stillSince=stamp;gravity=down;baseSamples=0;centreSum = .zero;widthSum=0}
             gravity=mix(gravity,down,0.12)
             baseSamples+=1;centreSum+=p.center;widthSum+=p.width
@@ -237,11 +262,11 @@ final class Racket {
         let roll=simd_cross(direction(gravity),direction(down))
         let wrist=g.leftGrip ? p.lw:p.rw
         let height=wrist.map{(p.center.y-$0.y)/base.width} ?? 0
-        let lift=limit(roll.x*0.65+roll.z*sign*0.55+height*0.45,-1,1)
+        let lift=limit((hasScreen ? screen.normal.y*0.85:roll.x*0.65+roll.z*sign*0.55)+height*0.45,-1,1)
         let strengthRatio=limit(speed/max(110,strength))
         let shot:Stroke=serving ? .serve:lift>0.65 && strengthRatio<0.8 ? .lob:lift>0.15 ? .top:lift < -0.18 ? (strengthRatio<0.53 ? .drop:.slice):.drive
         let side=reference==patterns[0]
-        let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+roll.y*0.72+(p.tilt-base.tilt)*0.64,-1,1)
+        let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+(hasScreen ? screen.normal.x*sign*0.84:roll.y*0.72)+(p.tilt-base.tilt)*0.4,-1,1)
         let aim=V(aimX,0,limit(0.55-strengthRatio+lift*0.25,-1,1))
         let spin=shot.spin*(0.48+strengthRatio*0.6)
         g.swing(shot,strengthRatio,aim,yaw*sign*0.95,speed*0.0174533*0.68*3.6,spin,side,delay)

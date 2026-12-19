@@ -3,8 +3,24 @@ import simd
 
 // Run from a separate CLI process. Do not start a camera or use stored credentials.
 func checkRacket(_ g:Match) {
+    var frame=ScreenFrame()
+    frame.sample([0,0,-90],1,0.04,false,reset:true)
+    precondition(simd_distance(frame.shaft,right)<0.001 && simd_distance(frame.normal,-front)<0.001)
+    for _ in 0..<20 {frame.sample([-90,90,0],2,0.04,false,reset:false)}
+    precondition(simd_distance(frame.shaft,up)<0.001 && simd_distance(frame.normal,-front)<0.001)
+    for _ in 0..<20 {frame.sample([45,0,-90],3,0.04,false,reset:false)}
+    precondition(abs(frame.normal.x)>0.69 && abs(simd_dot(frame.normal,frame.shaft))<0.0001)
     let r=Racket(g)
     let base=CourtPose(left:.init(0.36,0.48),right:.init(0.64,0.48),lw:nil,rw:nil,le:nil,re:nil,hips:.init(0.5,0.88),nose:nil)
+    var occlusion=base,fit=WristFit()
+    occlusion.re = .init(0.74,0.61);occlusion.rw = .init(0.84,0.69)
+    _=fit.measure(occlusion,false,1)
+    _=fit.measure(occlusion,false,1.11)
+    occlusion.rw=nil
+    let guess=fit.measure(occlusion,false,1.22)
+    precondition(guess != nil && simd_distance(guess!,SIMD2<Float>(0.84,0.69))<0.07)
+    precondition(fit.measure(occlusion,false,1.4)==nil)
+    print("Screen axis, neutral forehand, serve and brief wrist loss passed")
     var move=base
     move.left.x+=0.17;move.right.x+=0.17;move.hips?.x+=0.17
     precondition(Racket.movement(move,base).x>0.85 && Racket.movement(base,base) == .zero)

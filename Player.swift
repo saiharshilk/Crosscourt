@@ -34,7 +34,7 @@ final class Player {
         racket.childNodes.forEach{$0.removeFromParentNode()}
         racket.addChildNode(flat)
     }
-    func draw(_ a:Athlete,_ input:Pose,_ i:Int,_ ball:V,_ dt:Float) {
+    func draw(_ a:Athlete,_ input:Pose,_ i:Int,_ ball:V,_ dt:Float,_ face:V?=nil) {
         var p=input
         if dt>0.2 {previous=nil;plant=[nil,nil];change=0}
         if priorClip != a.clip && priorTime<0 && a.time < -0.13 {
@@ -69,7 +69,10 @@ final class Player {
         else if !hold {gaze+=(target-gaze)*(1-exp(-dt*16))}
         model.pose(p,gaze.x,gaze.y)
         let v=p[.racketTip]-p[.RHand]
-        var x=simd_cross(v,front+up*a.open)
+        // The screen normal sets string-bed roll independently of the shaft.
+        // During authored contact project it onto the legal shaft plane.
+        var x=simd_cross(v,face ?? (front+up*a.open))
+        if simd_length(x)<0.01 {x=simd_cross(v,front+up*a.open)}
         // The head is symmetric about the shaft. Choose the nearest roll
         // when the shaft points into the camera during a backswing.
         if simd_dot(x,rimAxis)<0 {x = -x}

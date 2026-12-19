@@ -92,3 +92,9 @@ An earlier build under heavier concurrent CPU load measured 39.7 fps in sun and 
 ## Limits
 
 The indirect lighting and environment reflections use precomputed approximations. HDR is used internally and tone mapped for display. The air uses layered scattering and wisps. There is no ray tracing, full fluid simulation, hardware HDR output mode or motion capture. The uniforms follow the skeleton. Faces, grips and audience movement remain simplified. Rapid reversals can produce foot sliding or mesh intersections. The movie is an offline rendering of scripted inputs. Use the live benchmark to assess frame pacing.
+
+## Screen-aligned racket
+
+Restart the Mac app, pair with a fresh QR and hold the phone sideways at your hitting side with the screen facing the Mac. The mirror shows the face angle relative to the neutral position. Screen tilt and rotation set the string bed and shaft. The full pose appears in the mirror. During a live stroke the game blends to authored contact so the strings still reach the simulated ball. If orientation is unavailable, the HUD indicates a less precise tilt fallback. Press R to recalibrate.
+
+The Mac uses a small local regression to bridge brief interruptions in the camera wrist track. See [training and limitations](Training/README.md).

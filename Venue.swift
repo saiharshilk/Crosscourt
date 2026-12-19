@@ -160,8 +160,21 @@ final class Venue {
             let a=g.players[i]
             athletes[i].root.isHidden=i==1 && g.mode == .practice
             shadows[i].isHidden=athletes[i].root.isHidden
-            let pose=a.pose(g.m,g.clock,i)
-            if !athletes[i].root.isHidden {athletes[i].draw(a,pose,i,g.ball,delta)}
+            var pose=a.pose(g.m,g.clock,i)
+            var face:V?
+            if i==0,let r=r,r.paired,r.hasScreen,r.stage==4 {
+                face=r.screen.normal
+                // Preserve the authored hand at impact. During setup the
+                // screen controls the entire racket, including its shaft.
+                let free=g.state == .ready ? Float(1):1-ease(a.weight)
+                let old=direction(pose[.racketTip]-pose[.RHand])
+                let shaft=direction(mix(old,r.screen.shaft,free))
+                if simd_length(shaft)>0.9 {
+                    pose[.racketThroat]=pose[.RHand]+shaft*0.33
+                    pose[.racketTip]=pose[.RHand]+shaft*0.64
+                }
+            }
+            if !athletes[i].root.isHidden {athletes[i].draw(a,pose,i,g.ball,delta,face)}
             if i==0 && g.racketMode && g.leftGrip {athletes[i].root.simdScale.x = -a.size}
             for (k,j) in [(0,3),(1,10)] {
                 let foot=footShadows[i*2+k]

@@ -5,7 +5,9 @@ import CoreImage
 
 struct Packet:Codable {
     let id:String, seq:Int, time:Double, rate:[Float], gravity:[Float], acceleration:[Float], tap:Int
+    var angles:[Float]?=nil
     var valid:Bool {
+        (angles.map{$0.count==3 && $0.allSatisfy{$0.isFinite && abs($0)<=360}} ?? true) &&
         UUID(uuidString:id) != nil && seq>=0 && time.isFinite && tap>=0 &&
         [rate,gravity,acceleration].allSatisfy{$0.count==3 && $0.allSatisfy{$0.isFinite && abs($0)<10000}}
     }
