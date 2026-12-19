@@ -1,0 +1,80 @@
+import AppKit
+import SceneKit
+import simd
+
+typealias Node=SCNNode
+let up=V(0,1,0), right=V(1,0,0), front=V(0,0,1)
+let assets=Bundle.main.resourceURL!
+func color(_ n:Int,_ a:CGFloat=1)->NSColor {
+    NSColor(srgbRed:CGFloat(n>>16)/255,green:CGFloat((n>>8)&255)/255,blue:CGFloat(n&255)/255,alpha:a)
+}
+var materials=[Int:SCNMaterial]()
+func mat(_ n:Int)->SCNMaterial {
+    if let m=materials[n] {return m}
+    let m=SCNMaterial()
+    m.diffuse.contents=color(n);m.lightingModel = .lambert
+    materials[n]=m;return m
+}
+func map(_ file:String,_ lit:Bool=false)->SCNMaterial {
+    let m=SCNMaterial()
+    m.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent(file))!
+    m.diffuse.mipFilter = .linear;m.diffuse.maxAnisotropy=8
+    m.lightingModel=lit ? .lambert:.constant
+    m.isDoubleSided=true;return m
+}
+extension SCNNode {
+    @discardableResult func add(_ g:SCNGeometry?=nil,_ p:V = .zero,_ c:Int=0)->Node {
+        let n=Node(geometry:g);n.simdPosition=p;addChildNode(n)
+        if let g=g, g.materials.isEmpty || c != 0 {g.firstMaterial=mat(c)}
+        return n
+    }
+    @discardableResult func box(_ p:V,_ size:V,_ c:Int,_ r:CGFloat=0)->Node {
+        let b=SCNBox(width:CGFloat(size.x),height:CGFloat(size.y),length:CGFloat(size.z),chamferRadius:r)
+        b.chamferSegmentCount=2
+        return add(b,p,c)
+    }
+    @discardableResult func oval(_ p:V,_ size:V,_ c:Int,_ segments:Int=16)->Node {
+        let b=SCNSphere(radius:1);b.segmentCount=segments
+        let n=add(b,p,c);n.simdScale=size;return n
+    }
+    @discardableResult func rod(_ a:V,_ b:V,_ r:Float,_ c:Int,_ segments:Int=10)->Node {
+        let g=SCNCylinder(radius:CGFloat(r),height:1);g.radialSegmentCount=segments
+        let n=add(g,(a+b)*0.5,c)
+        n.simdOrientation=simd_quatf(from:up,to:simd_normalize(b-a));n.simdScale.y=simd_length(b-a)
+        return n
+    }
+    @discardableResult func plane(_ p:V,_ w:Float,_ h:Float,_ m:SCNMaterial,_ floor:Bool=false)->Node {
+        let g=SCNPlane(width:CGFloat(w),height:CGFloat(h));g.firstMaterial=m
+        let n=add(g,p);if floor {n.eulerAngles.x = -CGFloat.pi/2};n.castsShadow=false;return n
+    }
+    func align(_ a:V,_ b:V,_ x:V=right,_ scale:Bool=true) {
+        let y=simd_normalize(b-a)
+        var z=simd_cross(x,y)
+        if simd_length(z)<0.01 {z=simd_cross(front,y)}
+        z=simd_normalize(z)
+        simdOrientation=simd_quatf(simd_float3x3(columns:(simd_cross(y,z),y,z)))
+        simdPosition=a
+        if scale {simdScale.y=simd_length(b-a)}
+    }
+    // Elliptical rings describe anatomical and garment profiles along a bone.
+    @discardableResult func loft(_ profile:[(Float,Float,Float)],_ c:Int,_ folds:Float=0)->Node {
+        var v=[SCNVector3](),norm=[SCNVector3](),ix=[Int32]()
+        let count=28
+        for (i,row) in profile.enumerated() {
+            let h=profile[min(i+1,profile.count-1)],l=profile[max(0,i-1)]
+            for j in 0..<count {
+                let a=Float(j)*2*Float.pi/Float(count),x=cos(a),z=sin(a)
+                let wrinkle=1+folds*sin(a*7+row.0*4)*cos(a*3-row.0*8)
+                v.append(SCNVector3(x*row.1*wrinkle,row.0,z*row.2*wrinkle))
+                let slope=((h.1-l.1)*x*x+(h.2-l.2)*z*z)/max(0.0001,h.0-l.0)
+                norm.append(SCNVector3(x,-slope,z*row.1/row.2))
+                if i>0 {
+                    let a=Int32(i*count+j), b=Int32(i*count+(j+1)%count),s=Int32(count)
+                    ix += [a-s,a,b,b,b-s,a-s]
+                }
+            }
+        }
+        let g=SCNGeometry(sources:[SCNGeometrySource(vertices:v),SCNGeometrySource(normals:norm)],elements:[SCNGeometryElement(indices:ix,primitiveType:.triangles)])
+        return add(g,.zero,c)
+    }
+}

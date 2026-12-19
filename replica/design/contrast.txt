@@ -1,0 +1,13 @@
+  AAA   17.69:1  text                     on bg                   
+  AAA   14.82:1  text                     on surface              
+  AAA   10.20:1  text                     on key                  
+  AAA    9.95:1  text                     on selected             
+  AAA   10.40:1  text-muted               on bg                   
+  AAA   12.48:1  success                  on bg                   
+  AAA   12.25:1  accent                   on surface              
+  AAA   14.63:1  accent                   on bg                   
+  AAA   14.63:1  on-accent                on accent               
+  PASS   3.63:1  progress                 on track                ui
+  PASS   6.80:1  accent                   on track                ui
+
+  11 pairs, 0 failing AA

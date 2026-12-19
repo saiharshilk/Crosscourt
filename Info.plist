@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Crosscourt</string>
+<key>CFBundleDisplayName</key><string>Crosscourt</string>
+<key>CFBundleExecutable</key><string>Crosscourt</string>
+<key>CFBundleIdentifier</key><string>club.harbour.crosscourt</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleIconFile</key><string>Crosscourt</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

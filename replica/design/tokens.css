@@ -1,0 +1,14 @@
+:root {
+  --bg: #09192c;
+  --surface: #122940;
+  --border: #294055;
+  --key: #29435e;
+  --selected: #214660;
+  --text: #ffffff;
+  --text-muted: #b6c9d9;
+  --accent: #c7fb56;
+  --on-accent: #09192c;
+  --success: #71edd9;
+  --track: #38516a;
+  --progress: #91b0cb;
+}

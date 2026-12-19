@@ -1,0 +1,58 @@
+import Foundation
+import simd
+setbuf(stdout,nil)
+let m=Motion(URL(fileURLWithPath:"Assets/motions.json"))
+let g=Match(m)
+var count=0, worst:Float=0
+g.contactTest={i,c,x,y in
+ count+=1
+ let d=simd_distance(x,y)
+ worst=max(worst,d)
+ if d>0.05 && count<100 {print("bad",i,c,d,x,y)}
+}
+for mode in Mode.allCases {
+ g.reset(mode)
+ var n=0, high=0
+ for _ in 0..<500000 {
+    if g.state == .ready {g.press(49);if !mode.strict {g.lift(49)}}
+    if g.wantsInput && g.queued==nil && g.remaining<0.7 {g.press(49); if !mode.strict {g.lift(49)}}
+    if mode.strict && g.remaining<=0.14 {g.lift(49)}
+    if let c=g.plan,g.receiver==0 {
+      g.keys.remove(0);g.keys.remove(2)
+      if abs(c.body.x-g.players[0].pos.x)>1.1 {g.keys.insert(c.body.x>g.players[0].pos.x ? 2:0)}
+    }
+    let before=g.state
+    g.step()
+    if before != g.state && g.state == .result {
+      n+=1;high=max(high,g.rally)
+      if n<6 {print(mode,g.result,g.detail,g.rally,g.ball)}
+    }
+    if g.state == .over || g.attempts>=9 {break}
+ }
+ print(mode,g.score,g.hits,g.attempts,n,high,count,worst)
+}
+precondition(worst<0.05)
+var s=Score()
+for i in 0..<12 {for _ in 0..<4 {_=s.award(i%2)}}
+precondition(s.tie)
+for i in 0..<12 {_=s.award(i%2)}
+precondition(s.winner==nil)
+_=s.award(1);_=s.award(1);precondition(s.winner==1)
+s=Score()
+for i in 0..<6 {_=s.award(i%2)}
+precondition(s.display(1)=="40")
+_=s.award(1);precondition(s.display(1)=="AD")
+_=s.award(0);precondition(s.display(1)=="40")
+g.reset(.match)
+g.finish(1,"Net");precondition(g.second && g.score.point==[0,0])
+g.setup();g.finish(1,"Out");precondition(!g.second && g.score.point==[0,1])
+g.reset(.serve);g.press(49);g.lift(49)
+for _ in 0..<482 {g.step()}
+precondition(g.hits==0 && g.result=="Missed serve")
+for shot in Stroke.allCases {
+    let serve=shot == .serve
+    let to=V(-2,0,serve ? -5.6:shot == .drop ? -3:-10)
+    let f=Flight(V(0,serve ? 2.67:1,12),to,shot,0.4)
+    precondition(f.net==0 && simd_distance(f.landing,to)<0.18)
+}
+print("Scoring, timing and trajectories passed")
