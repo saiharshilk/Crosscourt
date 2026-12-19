@@ -10,7 +10,7 @@ let hud=HUD(game)
 func capture(_ folder:String) {
     let r=SCNRenderer(device:nil,options:nil)
     r.scene=venue.scene;r.pointOfView=venue.camera
-    func snap(_ name:String,_ display:Bool=true,_ w:Int=1440,_ h:Int=900) {
+    func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
         venue.draw(game,name.hasPrefix("play") ? 1/30:1)
         let size=CGSize(width:w,height:h)
         let frame=r.snapshot(atTime:CFAbsoluteTimeGetCurrent(),with:size,antialiasingMode:.multisampling4X)
@@ -148,7 +148,7 @@ class Delegate:NSObject,NSApplicationDelegate {
         root.wantsLayer=true
         let v=SCNView(frame:bounds,options:nil)
         v.scene=venue.scene;v.pointOfView=venue.camera
-        v.antialiasingMode = .multisampling2X;v.preferredFramesPerSecond=60
+        v.antialiasingMode = .multisampling4X;v.preferredFramesPerSecond=60
         v.rendersContinuously=true;v.autoresizingMask=[.width,.height]
         hud.frame=bounds;hud.autoresizingMask=[.width,.height]
         root.addSubview(v);root.addSubview(hud)

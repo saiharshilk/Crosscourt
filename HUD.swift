@@ -1,7 +1,7 @@
 import Cocoa
 final class HUD:NSView {
     let g:Match
-    let ink=0x09192c, surface=0x122940, muted=0xb6c9d9, white=0xffffff, accent=0xc7fb56, mint=0x71edd9
+    let ink=0x0d2922, surface=0x1d4033, muted=0xb6c9d9, white=0xffffff, accent=0xe6f389, mint=0xbce2cd
     var w:CGFloat=0,h:CGFloat=0
     override var isFlipped:Bool {true}
     init(_ game:Match) {
@@ -31,35 +31,28 @@ final class HUD:NSView {
         text("Crosscourt",x+34,y,20,white,.heavy,0,true)
     }
     func board() {
-        let x:CGFloat=28,y:CGFloat=26
-        rect(x,y,228,94,ink,8,0.98)
+        let x:CGFloat=24,y:CGFloat=22
         if g.mode == .match {
-            text(g.score.tie ? "TIEBREAK":"EXHIBITION",x+15,y+15,11,mint,.bold)
-            text("G",x+158,y+15,11,muted,.bold,0.5)
-            text("PTS",x+202,y+15,11,muted,.bold,0.5)
-            rect(x,y+29,228,1,0x294055)
-            rect(x+181,y+30,46,63,surface,6)
+            rect(x,y,146,52,ink,5,0.97)
+            rect(x+114,y,32,52,accent,5)
+            rect(x+114,y,6,52,accent)
+            rect(x,y+25.5,114,1,0x335246)
+            rect(x+114,y+25.5,32,1,0xc5d073)
             for i in 0...1 {
-                let cy=y+46+CGFloat(i)*31
-                if g.serving==i {rect(x+15,cy-4,8,8,accent,4)}
-                text(i==0 ? "You":"Vale",x+33,cy,17)
-                text(String(g.score.games[i]),x+158,cy,17,muted,.medium,0.5)
-                text(g.score.display(i),x+202,cy,19,i==0 ? accent:white,.bold,0.5)
+                let cy=y+13+CGFloat(i)*26
+                if g.serving==i {rect(x+10,cy-3,6,6,accent,3)}
+                text(i==0 ? "YOU":"VALE",x+26,cy,13,white,.medium)
+                text(String(g.score.games[i]),x+97,cy,14,white,.bold,0.5)
+                text(g.score.display(i),x+130,cy,14,ink,.bold,0.5)
             }
         } else {
-            text(g.mode.rawValue.uppercased(),x+15,y+17,12,mint,.bold)
-            text(g.mode == .practice ? g.pattern:(g.box>0 ? "Deuce court":"Ad court"),x+15,y+45,19)
-            text("\(g.hits) / \(g.attempts) in",x+15,y+75,14,accent)
-            text(g.lock ? "Fixed":"Random",x+211,y+75,13,muted,.medium,1)
+            rect(x,y,189,58,ink,6,0.97)
+            text(g.mode.rawValue,x+12,y+16,14,white,.bold)
+            text(g.mode == .practice ? g.pattern:(g.box>0 ? "Deuce court":"Ad court"),x+12,y+40,12,mint)
+            text("\(g.hits)/\(g.attempts)",x+177,y+16,13,accent,.bold,1)
+            text(g.lock ? "Fixed":"Random",x+177,y+40,11,muted,.medium,1)
         }
-        if g.state == .live || g.state == .result {
-            rect(x,y+100,228,30,ink,6,0.94)
-            text("\(g.speed) km/h",x+14,y+115,13)
-            text("Rally   \(g.rally)",x+214,y+115,13,muted,.medium,1)
-        }
-        rect(w-190,y,162,42,ink,8,0.94)
-        logo(w-176,y+21)
-        if g.mute {text("Muted",w-30,y+61,13,white,.bold,1)}
+        if g.mute {text("Muted",w-30,y+20,13,white,.bold,1)}
     }
     func key(_ s:String,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat=27,_ bright:Bool=false) {
         rect(x,y-12,width,24,bright ? accent:0x29435e,5)
@@ -121,13 +114,13 @@ final class HUD:NSView {
         w=size.width/scale;h=size.height/scale
         board()
         if g.state == .ready {
-            guide()
+            if g.clock<5 {guide()}
             let serve=g.serving==0
             let prompt=g.mode == .practice ? "Start feeds":serve ? (g.second ? "Second serve":g.mode.strict ? "Hold to toss":"Serve"):"Ready to return"
-            let x=w/2, y=h-108
-            rect(x-137,y-24,274,48,ink,10)
-            key("SPACE",x-119,y,64,true)
-            text(prompt,x+36,y,17,white,.bold,0.5)
+            let x=w/2, y=g.clock<5 ? h-96:h-39
+            rect(x-111,y-19,222,38,ink,7)
+            key("SPACE",x-103,y,54,true)
+            text(prompt,x+29,y,15,white,.bold,0.5)
         } else if g.state == .result || g.state == .over {
             rect(w/2-155,h/2-43,310,86,ink,12)
             text(g.result,w/2,h/2-13,26,white,.bold,0.5)
@@ -137,6 +130,6 @@ final class HUD:NSView {
             rect(w/2-158,h-76,316,40,ink,8)
             text((g.last.isEmpty ? "Serve":g.last)+"   ·   "+g.feedback,w/2,h-56,14,accent,.semibold,0.5)
         }
-        if g.paused {menu()}
+        if g.paused {menu();guide()}
     }
 }

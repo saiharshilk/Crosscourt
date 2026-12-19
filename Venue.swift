@@ -5,7 +5,7 @@ import AppKit
 final class Venue {
     let scene=SCNScene(), camera=Node(), net=Node(), ball=Node(), shadow=Node(), marker=Node(), machine=Node()
     var athletes=[Player](), shadows=[Node](), crowd=[Node]()
-    let navy=0x0a172b, teal=0x32bfc1, white=0xeff7fd
+    let navy=0x143228, teal=0x27583f, white=0xeff7fd
     var follow=V.zero
     init() {
         let root=scene.rootNode
@@ -13,16 +13,16 @@ final class Venue {
         camera.camera=SCNCamera();camera.camera!.zNear=0.12;camera.camera!.zFar=130
         for n in [camera,net,ball,shadow,marker,machine] {root.addChildNode(n)}
         let fill=root.add();fill.light=SCNLight();fill.light!.type = .ambient
-        fill.light!.color=color(0xc4d5f7);fill.light!.intensity=630
-        let key=root.add(nil,V(-8,18,-6));key.light=SCNLight()
+        fill.light!.color=color(0xe0e9ff);fill.light!.intensity=510
+        let key=root.add(nil,V(11,17,-7));key.light=SCNLight()
         let l=key.light!
-        l.type = .directional;l.color=color(0xfff9ef);l.intensity=1160
+        l.type = .directional;l.color=color(0xfff9ef);l.intensity=1040
         key.look(at:SCNVector3(0,0,0))
-        l.castsShadow=true;l.shadowMapSize=CGSize(width:2048,height:2048)
-        l.shadowColor=color(0x04132c,0.46);l.shadowMode = .deferred
-        l.orthographicScale=19;l.shadowRadius=3;l.shadowSampleCount=8;l.shadowBias=0.002
+        l.castsShadow=true;l.shadowMapSize=CGSize(width:4096,height:4096)
+        l.shadowColor=color(0x0a1f24,0.57);l.shadowMode = .deferred
+        l.orthographicScale=19;l.shadowRadius=4;l.shadowSampleCount=12;l.shadowBias=0.002
         let rim=root.add(nil,V(8,6,10));rim.light=SCNLight();rim.light!.type = .directional
-        rim.light!.intensity=395;rim.light!.color=color(0xc1e4ff);rim.look(at:SCNVector3(0,0,0))
+        rim.light!.intensity=275;rim.light!.color=color(0xc1e4ff);rim.look(at:SCNVector3(0,0,0))
         root.plane(.zero,24.32,40.96,map("court.jpg"),true)
         let sm=map("shadow.png");sm.writesToDepthBuffer=false
         for i in 0...1 {
@@ -48,7 +48,7 @@ final class Venue {
             corner.box(V(0,5,-2),V(14,12,0.3),navy)
             for row in 0..<12 {
                 let h=Float(row)*0.46+2
-                corner.box(V(0,h,3-Float(row)*0.55),V(Float(row)*0.75+3,0.42,0.72),0x17314b)
+                corner.box(V(0,h,3-Float(row)*0.55),V(Float(row)*0.75+3,0.42,0.72),0x233d36)
                 for k in -2...2 {
                     corner.box(V(Float(k)*0.62,h+0.19,3.42-Float(row)*0.55),V(0.44,0.046,0.12),0x6fabbe)
                 }
@@ -60,11 +60,11 @@ final class Venue {
     func buildNet() {
         let mesh=map("net.png")
         mesh.diffuse.wrapS = .repeat;mesh.diffuse.wrapT = .repeat
-        mesh.diffuse.contentsTransform=SCNMatrix4MakeScale(0.625,1,1)
+        mesh.diffuse.contentsTransform=SCNMatrix4MakeScale(0.51,0.81,1)
         for j in -10..<10 {
             let x=Float(j)*0.64, h=netHeight(x), h2=netHeight(x+0.64)
             net.plane(V(x+0.32,h/2,0),0.641,h,mesh)
-            net.rod(V(x,h,0),V(x+0.64,h2,0),0.033,white)
+            net.rod(V(x,h,0),V(x+0.64,h2,0),0.029,white)
             net.rod(V(x,0.023,0),V(x+0.64,0.023,0),0.018,navy)
         }
         net.box(V(0,0.46,0),V(0.055,0.92,0.052),white)
@@ -111,28 +111,28 @@ final class Venue {
     }
     func stands(_ p:V,_ angle:Float,_ width:Float) {
         let n=scene.rootNode.add(nil,p);n.eulerAngles.y=CGFloat(angle)
-        n.box(V(0,1,-0.15),V(width,2,0.28),navy)
-        n.plane(V(0,1,0.01),width,2,map("banner.png"))
-        n.box(V(0,2,-0.11),V(width,0.055,0.28),teal)
+        n.box(V(0,1.33,-0.15),V(width,2.66,0.28),navy)
+        n.plane(V(0,1.33,0.01),width,2.66,map("banner.png"))
+        n.box(V(0,2.66,-0.11),V(width,0.055,0.28),teal)
         let rows=[Node(),Node(),Node()]
         let palette=[0x3b526a,0x233249,0x54607a,0x7b828b,0x3c506e,0x93715e,0x1e3758,0x454654,0x798b98,0x164054,0x28334e]
         let skins=[0x825841,0x9a6851,0x654435,0x583426]
         var seed:UInt32=713
         func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
         for j in 0..<15 {
-            let y=1.7+Float(j)*0.425,z = -1-Float(j)*0.81
-            n.box(V(0,y-0.32,z),V(width,0.59,0.89),0x182b46)
+            let y=2.42+Float(j)*0.425,z = -1-Float(j)*0.81
+            n.box(V(0,y-0.32,z),V(width,0.59,0.89),0x203e34)
             if j==6 {
-                n.plane(V(0,y+0.74,z+0.75),width,0.86,map("ribbon.png"));continue
+                n.box(V(0,y+0.72,z+0.75),V(width,0.86,0.08),navy);continue
             }
             for k in 0..<Int(width/0.57) {
                 let x=Float(k)*0.57-width/2+0.26
                 if abs(abs(x)-width*0.27)<0.61 {
-                    if j%2==0 {n.box(V(x,y,z+0.4),V(0.55,0.06,0.08),0x6682a3)}
+                    if j%2==0 {n.box(V(x,y,z+0.4),V(0.55,0.06,0.08),0x859086)}
                     continue
                 }
                 let a=rows[random(3)],b=V(x,y+0.51+Float(random(14))*0.012,z)
-                a.box(b,V(0.47,0.56,0.17),0x123153)
+                a.box(b,V(0.47,0.56,0.17),0x153b2e)
                 if random(10)==0 {continue}
                 let c=palette[random(palette.count)],h=skins[random(4)]
                 a.oval(b+V(0,0,0.14),V(0.223,0.305,0.147),c,8)
@@ -172,12 +172,12 @@ final class Venue {
         if let b=g.bounce {marker.simdPosition=V(b.x,0.021,b.z)}
         let p=g.players[0].pos
         let zoom=g.close ? Float(1):0
-        let target=V(p.x*(0.48+zoom*0.37),7.8-zoom*4.25,23.9+max(0,p.z-12.4)-zoom*5.8+min(0,p.z-12.4)*(0.5+zoom*0.42))
-        follow=follow == .zero ? target:mix(follow,target,min(1,delta*6.7))
+        let target=V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
+        follow=follow == .zero ? target:mix(follow,target,delta>0.5 ? 1:1-exp(-4.5*delta))
         camera.simdPosition=follow
-        camera.eulerAngles=SCNVector3(-0.398+zoom*0.115,follow.x*0.025,0)
-        camera.camera!.fieldOfView=CGFloat(37.5+zoom*9)
-        ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*0.067))
+        camera.eulerAngles=SCNVector3(-0.282+zoom*0.008,follow.x*0.017,0)
+        camera.camera!.fieldOfView=CGFloat(20.7+zoom*24)
+        ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
         for (i,n) in crowd.enumerated() {n.simdPosition.y=0.018*sin(g.clock*2.2+Float(i)*3)}
     }
 }

@@ -18,7 +18,7 @@ func mat(_ n:Int)->SCNMaterial {
 func map(_ file:String,_ lit:Bool=false)->SCNMaterial {
     let m=SCNMaterial()
     m.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent(file))!
-    m.diffuse.mipFilter = .linear;m.diffuse.maxAnisotropy=8
+    m.diffuse.mipFilter = .linear;m.diffuse.maxAnisotropy=16
     m.lightingModel=lit ? .lambert:.constant
     m.isDoubleSided=true;return m
 }
