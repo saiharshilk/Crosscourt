@@ -23,7 +23,7 @@ func capture(_ folder:String) {
     let r=SCNRenderer(device:nil,options:nil)
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
-        venue.draw(game,name.hasPrefix("play") ? 1/60:1)
+        venue.draw(game,name.hasPrefix("play") ? 1/60:1,hud.racket)
         if name.hasPrefix("Player") {
             let a=venue.athletes[0]
             let angle:Float=name.hasSuffix("Front") ? .pi:name.hasSuffix("Side") ? 1.45:0
@@ -47,12 +47,48 @@ func capture(_ folder:String) {
         NSGraphicsContext.restoreGraphicsState()
         try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))
     }
+    if CommandLine.arguments.contains("--mirror-demo") {
+        let r=Racket(game);hud.racket=r;r.pause();r.paired=true
+        for i in 0..<189 {
+            autoreleasepool {
+                let t=Double(i)/30,now=10+t
+                r.simulationClock=now;r.poseAt=now
+                var yaw:Float=0, pitch:Float=0, rate:Float=0
+                for k in 0...2 {
+                    let f=Float(t)-1.35-Float(k)*1.32
+                    if f>0 && f<0.8 {
+                        let angle=Float.pi*f/0.8
+                        let v=sin(angle)*sin(angle)
+                        rate=95*sin(2*angle)
+                        if k==2 {pitch=v*0.57}
+                        else {yaw=v*(k==0 ? 0.48:-0.62)}
+                    }
+                }
+                let x:Float=0.76+yaw*0.32, y:Float=0.64-0.55*pitch-yaw*0.1
+                r.pose=CourtPose(left:.init(0.34,0.45),right:.init(0.66,0.45),lw:.init(0.24,0.83),rw:.init(x,y),le:.init(0.28,0.66),re:.init(0.72+yaw*0.1,0.62-pitch*0.18),hips:.init(0.5,0.88),nose:.init(0.5,0.22))
+                let acc:[Float]=[-9.8*sin(yaw),9.8*cos(yaw)*cos(pitch),9.8*sin(pitch)]
+                let gyro:[Float]=[yaw>0 ? rate:yaw<0 ? -rate:0,pitch>0 ? rate:0,0]
+                r.input(Packet(id:"demo",seq:i,time:t*1000,rate:gyro,gravity:acc,acceleration:[0,0,0],tap:0),now)
+                r.update(true)
+                snap(String(format:"mirror%03d",i),true,1280,720)
+            }
+        }
+        precondition(r.stage==4 && !r.playing)
+        return
+    }
     if CommandLine.arguments.contains("--controller-ui") {
         let r=Racket(game);hud.racket=r;r.pause()
         r.makeQR("https://127.0.0.1:12345/#DEMO-NOT-FOR-PAIRING")
         snap("Pairing",true,1280,720)
         r.paired=true;r.error="Phone disconnected · Open Safari"
+        r.started=true
         snap("Disconnected",true,1280,720)
+        r.started=false;r.stage=1;r.error=""
+        r.pose=CourtPose(left:.init(0.34,0.45),right:.init(0.66,0.45),lw:nil,rw:.init(0.8,0.68),le:nil,re:.init(0.7,0.64),hips:nil,nose:.init(0.5,0.22))
+        r.phoneAt=r.now;r.poseAt=r.now;r.armed=true;r.update(true)
+        snap("Mirror",true,1280,720)
+        r.phoneAt=r.now;r.poseAt=r.now;r.wrist=V(0.64,-0.5,0.23);r.level=78
+        snap("Flick",true,1280,720)
         return
     }
     if CommandLine.arguments.contains("--stereo") {
@@ -284,7 +320,7 @@ class Delegate:NSObject,NSApplicationDelegate,SCNSceneRendererDelegate {
         while accumulator>=Double(dt) {game.step();accumulator-=Double(dt)}
 
         SCNTransaction.begin();SCNTransaction.animationDuration=0;SCNTransaction.disableActions=true
-        venue.draw(game,Float(delta))
+        venue.draw(game,Float(delta),hud.racket)
         SCNTransaction.commit()
         audio?.listen(game,venue.air.state.z,!idle)
         hud.refresh()

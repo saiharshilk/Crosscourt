@@ -22,6 +22,8 @@ Tap for control. For power hold and release in green. In manual drills release w
 
 Read [the setup guide](Assets/Racket%20setup.txt) before pairing. Press V to open the QR panel and G there for the guide. Use your own private Wi-Fi. A one-time local certificate trust step on iPhone is needed for Safari motion. Only share the public Crosscourt.cer via AirDrop from your Mac. The app generates a local TLS identity with the system OpenSSL tool and binds the server to a private interface. The root signing key is discarded. The server credential stays in the user Application Support folder and is imported into memory on macOS 15 or later. The active QR contains a session secret and should stay private.
 
+The Racket check opens after pairing. Rotation and tilt drive the racket and the Mac wrist estimate moves the hand. Hold still, then do the three compact gestures. The mirror stays open after calibration. With the default toss, one phone tap or Space begins the selected mode. Press N to lock both camera movement and the short contact assist, R to recalibrate, or V to exit. To walk, sustain a lateral torso shift for at least 160 ms. Apparent shoulder width no longer commands movement toward or away from the net.
+
 A camera request follows the first paired motion packet. Vision processes the front-facing pose locally. Phone rotations, grip calibration and visible joints drive the controller. A signal gap longer than 450 ms pauses play. Tap to resume. V disconnects and resets the current point. Camera and phone tracking are experimental. The measured frame rates below are for keyboard play.
 
 Run these checks from Source after building. They use synthetic inputs and loopback TLS. No camera, live network pairing or trust settings are needed.

@@ -149,7 +149,13 @@ final class Venue {
         }
         stand.addChildNode(n.flattenedClone())
     }
-    func draw(_ g:Match,_ delta:Float) {
+    func draw(_ g:Match,_ delta:Float,_ r:Racket?=nil) {
+        ball.isHidden=false;shadow.isHidden=false
+        if let r=r,r.mirror {
+            air.animate(g,scene:scene,lens:camera.camera!,dt:delta)
+            mirrorPlayer(r,delta)
+            return
+        }
         for i in 0...1 {
             let a=g.players[i]
             athletes[i].root.isHidden=i==1 && g.mode == .practice

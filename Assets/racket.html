@@ -7,7 +7,7 @@
 <script>
 const go=document.querySelector('#go'), state=document.querySelector('#state'), copy=document.querySelector('#copy');
 const token=location.hash.slice(1);
-let tap=0,live=false,sending=false,seq=Number(sessionStorage.seq||0),last=0,id,lock;
+let pending=null,tap=0,live=false,sending=false,seq=Number(sessionStorage.seq||0),last=0,id,lock;
 const vec=v=>[v?.x||0,v?.y||0,v?.z||0];
 function fail(msg){live=false;document.body.className='';go.textContent='Try again';copy.textContent=msg;state.textContent='Paused';lock?.release().catch(()=>{})}
 async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
@@ -22,15 +22,26 @@ go.onclick=async()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden && live)fail('Tracking stopped. Return to the Mac to resume.')});
 setInterval(()=>{if(live&&performance.now()-last>2200)fail('Motion stream interrupted. Check Wi-Fi and permissions.')},400);
 addEventListener('devicemotion',async e=>{
- if(!live||sending||!e.rotationRate||!e.accelerationIncludingGravity)return;
- const t=performance.now(),r=e.rotationRate;
+ if(!live||!e.accelerationIncludingGravity)return;
+ const t=performance.now(),r=e.rotationRate||{};
  const packet={id,seq:++seq,time:t,rate:[r.alpha||0,r.beta||0,r.gamma||0],gravity:vec(e.accelerationIncludingGravity),acceleration:vec(e.acceleration),tap};
- sessionStorage.seq=seq;sending=true;
+ if(sending){
+  if(!pending||Math.hypot(...packet.rate)>Math.hypot(...pending.rate))pending=packet;
+  return
+ }
+ return transmit(packet)
+});
+async function transmit(packet){
+ sessionStorage.seq=packet.seq;sending=true;
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),1000);
  try{
   const response=await fetch('/motion',{method:'POST',headers:{'X-Racket':token},body:JSON.stringify(packet),signal:controller.signal});
   if(response.status===403)return fail('Pairing expired. Press V twice on the Mac and scan the new code.');
   if(response.ok && live){last=performance.now();state.textContent='●  Connected'}
- }catch{}finally{clearTimeout(timeout);sending=false}
-});
+ }catch{}finally{
+  clearTimeout(timeout);sending=false;
+  const next=pending;pending=null;
+  if(live&&next&&performance.now()-next.time<110){next.tap=tap;await transmit(next)}
+ }
+}
 </script></html>

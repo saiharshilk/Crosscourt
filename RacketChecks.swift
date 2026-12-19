@@ -6,10 +6,10 @@ func checkRacket(_ g:Match) {
     let r=Racket(g)
     let base=CourtPose(left:.init(0.36,0.48),right:.init(0.64,0.48),lw:nil,rw:nil,le:nil,re:nil,hips:.init(0.5,0.88),nose:nil)
     var move=base
-    move.left.x+=0.15;move.right.x+=0.15
+    move.left.x+=0.17;move.right.x+=0.17;move.hips?.x+=0.17
     precondition(Racket.movement(move,base).x>0.85 && Racket.movement(base,base) == .zero)
     move.left.x-=0.24
-    precondition(Racket.movement(move,base).z < -0.5)
+    precondition(Racket.movement(move,base) == .zero)
     r.paired=true;g.racketMode=true;r.pause();r.pose=base
     var seq=0
     func packet(_ x:Float,_ y:Float,_ z:Float) {
@@ -18,18 +18,37 @@ func checkRacket(_ g:Match) {
         r.poseAt=t
         r.input(Packet(id:"test",seq:seq,time:t,rate:[x,y,z],gravity:[0,9.8,0],acceleration:[0,0,0],tap:0),t)
     }
-    packet(0,0,0);r.stillSince-=1.3;packet(0,0,0)
+    for _ in 0..<9 {packet(0,0,0)};r.stillSince-=1.3;packet(0,0,0)
     precondition(r.stage==1)
     for sign:Float in [1,-1,1] {
-        r.coolUntil=0;packet(0,0,0);packet(200*sign,90,50);packet(0,0,0)
+        r.coolUntil=0;packet(0,0,0);packet(46*sign,7,4);packet(0,0,0)
     }
     precondition(r.stage==4 && r.patterns.count==3 && !r.playing)
+    precondition(r.mirror)
+    let before=r.mirrorPose()
+    for i in 1...12 {
+        r.phoneAt=r.now-0.017;packet(52,0,0)
+        if i<6 {precondition(g.bodyInput == .zero)}
+    }
+    let after=r.mirrorPose()
+    precondition(simd_distance(before[.RHand],after[.RHand])>0.01)
+    precondition(simd_distance(before[.racketTip],after[.racketTip])>0.05)
+    precondition(before[.RAnkle]==after[.RAnkle] && before[.LAnkle]==after[.LAnkle])
+    let start=g.players[0].pos
+    let c=Contact(tick:1,aim:.zero,body:start+V(0.58,0,0),track:2,shot:.drive)
+    g.plan=c
+    for _ in 0..<60 {g.humanMove(c)}
+    precondition(g.players[0].pos==start)
+    r.key(45);g.queued = .drive
+    for _ in 0..<60 {g.humanMove(c)}
+    precondition(g.players[0].pos==start)
+    r.key(45)
     for left in [false,true] {
         g.leftGrip=left
-        g.reset(.serve);r.pause();r.tap();r.tap()
+        g.reset(.serve);r.pause();r.started=false;r.tap()
         precondition(g.state == .toss)
         while g.remaining>0.14 {g.step()}
-        r.coolUntil=0;packet(0,0,0);packet(185,82,40)
+        r.coolUntil=0;packet(0,0,0);packet(43,10,5)
         precondition(g.release != nil)
         for _ in 0..<100 {g.step()}
         precondition(!g.report.isEmpty && g.rally==1)
@@ -41,10 +60,10 @@ func checkRacket(_ g:Match) {
         r.pose=base;r.poseAt=r.now
     }
     g.leftGrip=false;g.reset(.practice);g.feedX=0.95;g.feedZ=8.5
-    r.pause();r.tap();r.tap()
+    r.pause();r.started=false;r.tap()
     for _ in 0..<650 {
         if g.wantsInput && g.remaining<0.155 && g.release==nil {
-            r.coolUntil=0;packet(0,0,0);packet(188,80,46)
+            r.coolUntil=0;packet(0,0,0);packet(41,9,6)
         }
         g.step()
         if g.rally==2 {break}
@@ -57,5 +76,6 @@ func checkRacket(_ g:Match) {
     precondition(g.state == .toss)
     g.reset(.match);r.toss=2;r.update(true);g.clock+=2.1;r.update(true)
     precondition(g.state == .toss)
+    print("Mirror pose, fixed feet, gentle flicks and shoulder rotation checks passed")
     print("Motion simulation passed. Calibration, movement, left and right serves, phone and pose loss, deliberate resume and forehand return.")
 }

@@ -10,7 +10,7 @@ struct Contact {
     var tick:Int, aim:V, body:V, track:Int, shot:Stroke
 }
 final class Match {
-    var racketMode=false, leftGrip=false
+    var racketMode=false, leftGrip=false, lockFeet=false
     var bodyInput=V.zero, motionAim=V.zero
     var sideCurve:Float=0, spinEstimate:Float=0, swingEstimate:Float=0
     var forehand:Bool?
@@ -347,15 +347,16 @@ final class Match {
         }
     }
     func humanMove(_ c:Contact?) {
+        if racketMode && lockFeet {players[0].velocity = .zero;players[0].stride=0;return}
         var dir=racketMode ? bodyInput:V(axis(2,0),0,axis(1,13))
         dir/=max(1,simd_length(dir))
         let pos=players[0].pos
         var target=pos+dir
-        var speed:Float=6.1
+        var speed:Float=racketMode ? abs(dir.x)*4.3:6.1
         if let c=c,remaining>0 {
-            let near=simd_distance(c.body,pos)<1.32
-            if near && (queued != nil || (racketMode && remaining<0.32)) && (dir.z==0 || remaining<0.35) {
-                target=c.body;speed=4.9
+            let near=simd_distance(c.body,pos)<(racketMode ? 0.64:1.32)
+            if near && queued != nil && (dir.z==0 || remaining<0.35) {
+                target=c.body;speed=racketMode ? 2.2:4.9
             }
         }
         target.x=limit(target.x,-7.8,7.8);target.z=limit(target.z,0.9,16.1)

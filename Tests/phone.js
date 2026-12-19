@@ -18,8 +18,15 @@ async function test(){
  await listeners.devicemotion(sample);assert.deepEqual(sent[0].rate,[1,2,3])
  await ui['#go'].onclick();await listeners.devicemotion(sample)
  assert.equal(sent[1].tap,1);assert.equal(sent[1].id,sent[0].id)
+ const inFlight=listeners.devicemotion(sample)
+ listeners.devicemotion({...sample,rotationRate:{alpha:52}})
+ listeners.devicemotion({...sample,rotationRate:{alpha:4}})
+ await inFlight
+ assert.equal(sent[3].rate[0],52)
+ await listeners.devicemotion({...sample,rotationRate:null})
+ assert.deepEqual(sent[4].rate,[0,0,0])
  page.document.hidden=true;listeners.visibilitychange()
- await listeners.devicemotion(sample);assert.equal(sent.length,2)
+ await listeners.devicemotion(sample);assert.equal(sent.length,5)
  console.log('Phone page simulation passed. Permission, rate axes, tap, session and hidden-page stop.')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

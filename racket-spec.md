@@ -7,3 +7,7 @@ Show a mirrored live camera inset with a joint overlay and tracking state. Pause
 Give spatial sound on contact and show estimated swing speed, spin, timing and simulated placement without obstructing play. Recalibrate as needed. Defer technique scoring and coaching until gameplay is validated.
 
 Acceptance requires keyboard regression checks, simulated inputs, secure local transport checks, and a physical iPhone and Mac camera session testing pairing, permission denial, disconnect, movement, calibration, returns and serves. Physical results must be reported separately.
+
+## Post-playtest revision
+
+Prioritize a stable stance over depth motion. A mirrored full-body preview appears at pairing with a live wrist meter and a separate camera inset. Feet stay planted here. Let the player try additional movements after calibration until they deliberately start. During play use sustained lateral translation with hip or head corroboration when available. Disable shoulder-width movement and pre-swing auto-stepping. Offer a feet lock. Preserve compact wrist flicks while a request is in flight. Physical testing on the phone remains necessary.

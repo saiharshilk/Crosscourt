@@ -157,7 +157,7 @@ final class HUD:NSView {
         let scale=min(size.width/1050,size.height/660,1.25)
         NSGraphicsContext.current!.cgContext.scaleBy(x:scale,y:scale)
         w=size.width/scale;h=size.height/scale
-        board()
+        if racket?.mirror != true {board()}
         if let r=racket {
             if !r.playing || (g.state != .result && g.state != .over) {motionPanel(r);return}
             motionPanel(r)
