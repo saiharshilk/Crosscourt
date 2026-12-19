@@ -13,3 +13,7 @@ Anatomy, garment helper topology, default joint positions, body shape targets an
 * [Default skeleton and weights](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/rigs)
 
 The game uses no MakeHuman application code. Blender generates the dressed models from the local files. Hairstyles, uniforms and shoes are original mesh work. Grass direction, cut and surface wear reference [Wimbledon's grounds information](https://www.wimbledon.com/en_GB/about/grass_courts.html). No stadium model was imported.
+
+## Lighting and sound
+
+The lighting study used [Afterlight](https://afterlight-piscine-des-ormes.openai.chatgpt.site) as a visual reference for directional sunlight, surface reflections and haze. No scene assets or code were imported from that site. Art/light.py generates the sky probe, baked light contribution, surface normals, roughness and wisp textures. Art/sound.py synthesizes the impacts, steps, rain, crowd and applause. AVAudioEnvironmentNode spatializes mono sounds. No recordings from commercial games were used.

@@ -2,6 +2,29 @@ import Cocoa
 final class HUD:NSView {
     let g:Match
     var fps=0
+    private var lastStatus:Int?
+    // Keep the Retina overlay cached between score, cue and menu changes.
+    // During a swing only the timing strip needs to be repainted each tick.
+    func refresh() {
+        var status=Hasher()
+        status.combine(g.mode);status.combine(g.state);status.combine(g.paused)
+        status.combine(g.difficulty);status.combine(g.oneHand);status.combine(g.close)
+        status.combine(g.weather);status.combine(g.fast);status.combine(g.mute)
+        status.combine(g.showFPS ? fps : -1);status.combine(CACurrentMediaTime()<until)
+        status.combine(g.score.games);status.combine(g.score.point);status.combine(g.serving)
+        status.combine(g.hits);status.combine(g.attempts);status.combine(g.drill)
+        status.combine(g.lock);status.combine(g.box);status.combine(g.second)
+        status.combine(g.clock<5);status.combine(g.wantsInput)
+        status.combine(g.result);status.combine(g.detail);status.combine(g.last)
+        status.combine(g.feedback);status.combine(g.clock-g.stamp<1.75)
+        let key=status.finalize()
+        if key != lastStatus {
+            lastStatus=key
+            needsDisplay=true
+        } else if g.wantsInput && !g.paused {
+            setNeedsDisplay(NSRect(x:bounds.midX-205,y:bounds.height-130,width:410,height:130))
+        }
+    }
     var sky:String {["Automatic","Sun","Clouds","Rain","Mist"][g.weather]}
     var quality:String {g.fast ? "Performance":"Fidelity"}
     var previous="Automatic · Fidelity", until:Double=0

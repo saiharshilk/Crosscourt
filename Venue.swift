@@ -36,16 +36,17 @@ final class Venue {
 
             let corner=root.add(nil,V(15.5*s,0,-23.1))
             corner.eulerAngles.y = CGFloat(-s*0.785)
-            corner.box(V(0,5,-3.9),V(16,12,0.3),navy)
-            gallery(corner,16,-3.66)
+            let trim=Node()
+            trim.box(V(0,5,-3.9),V(16,12,0.3),navy)
+            gallery(trim,16,-3.66)
             for row in 0..<12 {
                 let h=Float(row)*0.46+2
-                corner.box(V(0,h,3-Float(row)*0.55),V(Float(row)*0.75+3,0.42,0.72),0x233d36)
+                trim.box(V(0,h,3-Float(row)*0.55),V(Float(row)*0.75+3,0.42,0.72),0x233d36)
                 for k in -2...2 {
-                    corner.box(V(Float(k)*0.62,h+0.19,3.42-Float(row)*0.55),V(0.44,0.046,0.12),0x6fabbe)
+                    trim.box(V(Float(k)*0.62,h+0.19,3.42-Float(row)*0.55),V(0.44,0.046,0.12),0x6fabbe)
                 }
             }
-
+            corner.addChildNode(trim.flattenedClone())
         }
         stands(V(0,0,-19.45),0,24)
     }
@@ -91,16 +92,19 @@ final class Venue {
         }
     }
     func stands(_ p:V,_ angle:Float,_ width:Float) {
-        let n=scene.rootNode.add(nil,p);n.eulerAngles.y=CGFloat(angle)
+        let stand=scene.rootNode.add(nil,p);stand.eulerAngles.y=CGFloat(angle)
+        let n=Node()
         n.box(V(0,1.33,-0.15),V(width,2.66,0.28),navy)
-        n.plane(V(0,1.33,0.01),width,2.66,map("banner.png",true))
+        stand.plane(V(0,1.33,0.01),width,2.66,map("banner.png",true))
         n.box(V(0,2.66,-0.11),V(width,0.055,0.28),teal)
-        let rows=[Node(),Node(),Node()]
+        // Use local seating blocks so SceneKit can cull sections behind
+        // the camera without submitting the entire side stand to Metal.
+        let rows=(0..<7).map{_ in Node()}
         var seed:UInt32=713
         func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
         func batch() {
             for a in rows {
-                let f=a.flattenedClone();f.castsShadow=false;n.addChildNode(f);crowd.append(f)
+                let f=a.flattenedClone();f.castsShadow=false;stand.addChildNode(f);crowd.append(f)
                 a.childNodes.forEach{$0.removeFromParentNode()}
             }
         }
@@ -117,7 +121,7 @@ final class Venue {
                     if j%2==0 {n.box(V(x,y,z+0.4),V(0.55,0.06,0.08),0x859086)}
                     continue
                 }
-                let a=rows[random(3)]
+                let a=rows[min(rows.count-1,(k+random(3))/(Int(width/0.57)/rows.count+1))]
                 let b=V(x,y,z)
                 a.box(b+V(0,0.443,-0.16),V(0.484,0.69,0.083),0x214335)
                 if random(10)==0 {continue}
@@ -143,6 +147,7 @@ final class Venue {
                 n.box(V(x+Float(j)*0.34,y,-12.33),V(0.286,0.24,0.11),0xecfcff)
             }}
         }
+        stand.addChildNode(n.flattenedClone())
     }
     func draw(_ g:Match,_ delta:Float) {
         for i in 0...1 {

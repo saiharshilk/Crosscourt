@@ -12,8 +12,19 @@ Open the sibling Crosscourt.app on this Apple Silicon Mac. The game is local, us
 | Esc or P | Pause and open guide. D while paused changes AI difficulty |
 | F / N | Lock drill placement / next pattern |
 | M / R | Toggle sound / restart |
+| T | Cycle Automatic, Sun, Clouds, Rain, Mist |
+| Q | Choose Fidelity or Performance |
+| I | Show or hide the rendered frame rate |
 
 Tap for control. For power hold and release in green. In manual drills release within 95 ms of the cue. Move close to the predicted bounce and use a shot key to let the final step assist align the racket. Approach the net for volleys.
+
+## Lighting and sound
+
+Fidelity opens with four-sample antialiasing, 3072 px directional shadows, bloom and 22 slices of light scattering behind the net. Performance uses two samples, 2048 px shadows, less rain and mist, and skips the scattering and bloom. Both modes target 60 fps. The I readout averages completed SceneKit render callbacks over roughly three quarters of a second.
+
+Automatic weather traverses four conditions in two minutes of game time. The visual treatment combines HDR lighting and tone mapping, a floating-point sky probe, baked indirect light on the turf, dynamic shadows, surface normals, roughness, wet highlights and fog. Wisps drift along the sidelines. The simulation keeps the same traction and ball physics through showers.
+
+The listener follows the near player. Headphones give the clearest separation of binaural impact and footstep sounds. The stereo rain bed tracks the intensity of the shower. The sound fades to a lower level on pause and mutes when the window loses focus.
 
 ## Build and test
 
@@ -25,12 +36,41 @@ The source folder is the local Git root. There is no remote. The checked-in asse
 ../Crosscourt.app/Contents/MacOS/Crosscourt --metal-test
 ```
 
-The build script compiles and locally signs the sibling app. To regenerate models use Art/rebuild.sh with Blender 5.3.1 installed in Applications. Art/Players.blend and Art/Grounds.blend are editable. The MakeHuman inputs and licensing notes are in Art/Base and CREDITS.md. For the turf maps run python3 Art/grass.py with Pillow and NumPy. The geometry loaders use little-endian floats and four weighted influences per vertex. The game deforms bodies at runtime using the supplied motion samples. Clips are not baked as Blender actions.
+The build script compiles and locally signs the sibling app. To regenerate models use Art/rebuild.sh with Blender 5.3.1 installed in Applications. Art/Players.blend and Art/Grounds.blend are editable. The MakeHuman inputs and licensing notes are in Art/Base and CREDITS.md. Run `python3 materials.py` with Pillow and NumPy to regenerate the court and lighting maps and synthesized audio. The geometry loaders use little-endian floats and four weighted influences per vertex. The game deforms bodies at runtime using the supplied motion samples. Clips are not baked as Blender actions.
 
-## Quality checks on Apple M3
+## Reproducing the checks
 
-An automated set finished 6–0 and tested 468 contacts. Nine attempts in each drill completed in that run. Tests cover a 6–6 tiebreak, deuce and advantage, service faults, launch and bounce, and AppKit window events. Contact measurements check the modeled string center at the physics tick. Independent measurements of fingers, shoe drift and display latency remain open.
+`./test.sh` covers scoring, a tiebreak, missed serves, launch and bounce, contact accuracy, motion sampling, and key events. Run the following in this folder to time the app. The window test briefly opens a muted 1280 × 720 point window. The offscreen test measures command buffers at 2560 × 1440 without the HUD. Add `--rain` or `--fast` to either command.
 
-The offscreen 2560 × 1440 Metal test ran 240 timed frames at 4× MSAA with 7.04 ms median and 9.20 ms 95th percentile GPU intervals. The test excludes window compositing and HUD. The 30 fps silent gameplay preview uses scripted keys and the same SceneKit camera. It cannot establish live performance.
+```sh
+bin=../Crosscourt.app/Contents/MacOS/Crosscourt
+"$bin" --window-test
+"$bin" --metal-test
+```
 
-The first pass still has simplified facial detail, hand poses, crowd movement and fabric shading. Creases use modeled folds and a procedural material. No full cloth simulation, separate pore maps or motion capture was used. Rapid changes of direction can still slide, and some grips and hems intersect in extreme poses.
+To regenerate the stills and gameplay use a new empty directory with at least 4 GB available for temporary PNG frames. The movie path writes 60 fps frames and a matching float stereo WAV.
+
+```sh
+dir="$(mktemp -d)"
+"$bin" --capture "$dir"
+"$bin" --capture "$dir" --weather
+"$bin" --capture "$dir" --movie
+ffmpeg -framerate 60 -i "$dir/play%04d.png" -i "$dir/audio.wav" -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart -shortest "$dir/Gameplay.mp4"
+```
+
+## Measured on Apple M3
+
+The latest window tests ran on battery at 2560 × 1440. Each row covers ten seconds of scripted play after a two-second warmup. The audio graph was connected with output muted. Frame intervals measure SceneKit render callbacks, so the figures exclude display scanout.
+
+| Mode | Conditions | Average fps | 95th percentile interval |
+|---|---|---:|---:|
+| Fidelity | Sun | 59.99 | 17.88 ms |
+| Fidelity | Rain | 59.99 | 17.95 ms |
+| Performance | Sun | 60.01 | 17.91 ms |
+| Performance | Rain | 59.99 | 17.93 ms |
+
+An earlier build under heavier concurrent CPU load measured 39.7 fps in sun and 45.1 fps in rain in Fidelity. That same build averaged 60 fps in a later sun run under lower load. System load and frame pacing matter, and these short runs do not establish sustained performance. The final test suite completed a set and nine attempts in each of the three drill modes, with 447 contacts checked across all modes. The video was captured before the final seating and HUD optimizations.
+
+## Limits
+
+The indirect lighting and environment reflections use precomputed approximations. HDR is used internally and tone mapped for display. The air uses layered scattering and wisps. There is no ray tracing, full fluid simulation, hardware HDR output mode or motion capture. The uniforms follow the skeleton. Faces, grips and audience movement remain simplified. Rapid reversals can produce foot sliding or mesh intersections. The movie is an offline rendering of scripted inputs. Use the live benchmark to assess frame pacing.

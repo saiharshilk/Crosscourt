@@ -172,14 +172,15 @@ class Delegate:NSObject,NSApplicationDelegate,SCNSceneRendererDelegate {
     private var count=0, start:Double=0, testStart:Double=0
     private var previous:Double=0, frames=[Double]()
     private let v=SCNView(frame:.zero,options:nil)
-    private var fast=false
+    private var fast=false, testDone=false
     func renderer(_ renderer:SCNSceneRenderer,didRenderScene scene:SCNScene,atTime time:TimeInterval) {
         let now=CACurrentMediaTime()
         if start==0 {start=now;testStart=now;previous=now;return}
         if windowTest {
             if now-testStart>=2 {frames.append((now-previous)*1000)}
             previous=now
-            if now-testStart>=12 {
+            if now-testStart>=12 && !testDone {
+                testDone=true
                 let times=frames.sorted()
                 print("SCNView",times.count,"frames after 2s warmup,",Double(times.count)*1000/times.reduce(0,+),"fps,", times[times.count*95/100],"ms p95 frame interval")
                 DispatchQueue.main.async {app.terminate(nil)}
@@ -258,7 +259,7 @@ class Delegate:NSObject,NSApplicationDelegate,SCNSceneRendererDelegate {
         venue.draw(game,Float(delta))
         SCNTransaction.commit()
         audio?.listen(game,venue.air.state.z,!idle)
-        hud.needsDisplay=true
+        hud.refresh()
 
     }
 }
