@@ -53,14 +53,36 @@ def build(other):
   origin=j['finger3-1.'+s]
   along=unit(origin-j['wrist.'+s])
   side=unit(j['finger5-1.'+s]-j['finger2-1.'+s])
+  along=unit(along-side*np.dot(side,along))
   normal=unit(np.cross(side,along))*-sign
   if normal[0]*sign>0:normal*=-1
-  for idx,p in enumerate(original[:13380]):
-   if abs(p[0])<.44 or p[0]*sign<0 or p[1]>1.18:continue
-   d=max(0,(p-origin)@along+.008)
-   if d>0:
-    a=min(3.8,d/.024)
-    v[idx]+=along*(.024*sin(a)-d)+normal*(.024*(1-cos(a)))
+  # Map each ray from the knuckle to its fingertip onto the grip.
+  # Bone weights blend the webbing into the undecorated hand mesh.
+  for finger in range(1,6):
+   keys=['finger%d-%d.%s'%(finger,k,s) for k in [1,2,3]]
+   a,b,c=[j[k] for k in keys]
+   d=unit(c-a)
+   transverse=unit(side-d*np.dot(d,side))
+   inward=unit(np.cross(transverse,d))*-sign
+   if np.dot(inward,normal)<0:inward=-inward
+   strength=defaultdict(float)
+   for key in keys:
+    for i,w in raw[key]:strength[i]+=w
+   for idx,w in strength.items():
+    p=original[idx]
+    if finger==1:
+     # Fold the thumb over the outside of the index finger.
+     t=np.clip((p-a)@d/np.linalg.norm(c-a),0,1.23)
+     v[idx]+=w*(along*.023+side*.032-normal*.005)*t*t
+     continue
+    length=(p-a)@d
+    if length<=0:continue
+    progress=min(1.,length/(np.linalg.norm(c-a)+.018))
+    angle=progress*(3.46 if finger!=5 else 3.09)
+    r=.026-(p-a)@inward
+    target=origin+along*(r*sin(angle)-.008)+normal*(.026-r*cos(angle))
+    target+=side*((finger-3)*.021+(p-a)@transverse)
+    v[idx]+=w*min(1,length/.017)*(target-p)
  def sleeve(p):return abs(p[0])*.66+(1.49-p[1])*.75-.315
  def shirt(p):
   x,y,z=p
@@ -84,6 +106,15 @@ def build(other):
     if z<-.153 and abs(y-1.662)<.009 and abs(x)<.027:col=0x804037 if other else 0x9c544d
     shade*=1-.16*math.exp(-((y-1.737)/.022)**2-((abs(x)-.032)/.024)**2)
     if y<1.69 and z<-.12:shade*=.9
+    if z<-.105:
+     # Subtle beard shadow, cheek flush and occlusion under the nose.
+     if y<1.693-.015*math.cos(x*59) and col==skin:
+      col=0x673e31 if other else 0xaa7159
+      shade*=.98+.041*math.cos(2541*x+3407*y)
+     if abs(abs(x)-.039)<.019 and 1.697<y<1.724:
+      col=0x904a3a if other else 0xd18165
+     if abs(x)<.014 and 1.68<y<1.696:shade*=.79
+     if abs(y-1.742)<.009 and abs(abs(x)-.031)<.018:shade*=.81
    elif .48<y<.57:shade*=.94
    if y<.246:col=fabric
    if .225<y<.24:col=0xb8bfb3
@@ -97,24 +128,25 @@ def build(other):
   for i in f:
    if i not in cap:
     p=v[i];direction=unit(p-[0,1.748,-.055])
-    cap[i]=vert(p+direction*(.007+.012*max(0,direction[1])+random.random()*.003),'Head',hair,0,random.uniform(.76,1.24))
+    cap[i]=vert(p+direction*(.007+.012*max(0,direction[1])+random.random()*.0017),'Head',hair,0,random.uniform(.76,1.24))
   fs.append([cap[i] for i in f])
  for _ in range(760):
   pos=np.array(vs[random.choice(list(cap.values()))])
   n=unit(pos-[0,1.745,-.056])
   cross=unit(np.cross(n,[.4,.05,1]))
   slope=np.cross(cross,n)
-  start=pos-n*.003; end=pos+n*random.uniform(.001,.005)+slope*.017
+  start=pos-n*.002; end=pos+n*random.uniform(.0007,.003)+slope*.012
   col=random.choice([hair,0x241815 if other else 0x4c3121,0x251915])
   fs.append([vert(a,'Head',col) for a in [start-cross*.003,start+cross*.003,end]])
  for s,sign in [('L',-1),('R',1)]:
   eye=j['eye.'+s]
   rows=[]
-  for a in np.linspace(0,pi,12):
+  for a in [0,.13,.22,.295,.378,.45,.55,.72,1,1.4,1.9,2.5,pi]:
    row=[]
    for b in np.arange(20)*pi/10:
     p=eye+.0158*np.array([sin(a)*cos(b),sin(a)*sin(b),-cos(a)])
-    col=0x191216 if a<.25 else 0x66452d if a<.5 else 0xd9c9bb
+    col=0x110f10 if a<.26 else 0x543728 if a<.37 else 0x261b13 if a<.4 else 0xd4c1b1
+    if .10<a<.16 and abs(b-2.2)<.16:col=0xd5e0d6
     row.append(vert(p,'Head',col))
    if rows:
     for i in range(20):fs.append([rows[-1][i-1],rows[-1][i],row[i],row[i-1]])
@@ -159,7 +191,9 @@ def build(other):
       angle=math.atan2(z+.02,x)
       wrinkle=.004*sin(angle*11+y*11)+.003*sin(66*y+12*x+sin(27*x))*math.exp(-((y-1.095)/.145)**2)
       extra=.009+.018*max(0,min(1,(1.35-y)*4))+wrinkle
-      if arm:extra=.009
+      if arm:extra=.012
+      if not arm:
+       extra+=.0035*sin(81*y+14*abs(x)+1.5*sin(x*35))*math.exp(-((y-1.14)/.17)**2)
       q=p+dir*extra
       if y<1.23 and abs(x)<.22:q[0]*=1.015
       if y<1.07:q[1]+=.007*cos(23*x+17*z)
@@ -169,7 +203,11 @@ def build(other):
       direction=unit(np.array([x-side*.107 if y<.94 else x,0,z+.026]))
       q=p+direction*(.012+.003*sin(67*x-10*y)+.009*max(0,min(1,(.89-y)*8)))
       col=0xe4e5df if other else 0xe8e8e3
-     lookup[key]=vert(q,w,col,1,.97+.027*sin(87*x+23*z+13*y))
+     fabricShade=.97+.027*sin(87*x+23*z+13*y)
+     if typ==0 and not arm:
+      fabricShade*=1-.082*math.exp(-((y-1.12)/.18)**2)*max(0,-sin(81*y+14*abs(x)+1.5*sin(x*35)))
+     if typ==1 and y>.91:fabricShade*=.89
+     lookup[key]=vert(q,w,col,1,fabricShade)
     out.append(lookup[key])
    fs.append(out)
   edges=defaultdict(int)

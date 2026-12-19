@@ -62,6 +62,11 @@ final class Human {
             cloth.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent("Cotton.png"))
             cloth.normal.contents=texture("Weave.png");cloth.normal.intensity=0.42
             cloth.roughness.contents=0.74
+            cloth.shaderModifiers=[.surface:"""
+            #pragma body
+            float skin = smoothstep(0.48,0.52,_surface.diffuseTexcoord.x);
+            _surface.roughness = mix(0.84,0.56,skin);
+            """]
             cloth.diffuse.mipFilter = .linear
             cloth.diffuse.maxAnisotropy=16
         }
@@ -148,14 +153,14 @@ final class Human {
             let ray=direction(hand-el)
             var wrist=hand-ray*0.086
             let handle = p[.racketTip]-p[.RHand]
-            let palm=a[j+6]+V(s==1 ? -0.025:0.025,-0.008,0)
+            let palm=a[j+6]+V(s==1 ? -0.024:0.024,-0.0125,0.004)
             let hold=s==1 || simd_distance(hand,p[.RHand]+direction(handle)*0.105)<0.062
             if hold {
                 let across=V(s==1 ? -0.03:0.03,0.035,-0.062)
                 let rest=a[j+6]-a[j+5]
                 let along=direction(handle)
                 let natural=direction(ray-along*simd_dot(ray,along)*0.47)
-                let q=frame(simd_cross(along,natural),natural)*frame(simd_cross(across,rest),rest).inverse
+                let q=frame(simd_cross(along,natural),along)*frame(simd_cross(across,rest),across).inverse
                 wrist=hand+q.act(a[j+5]-palm)
                 transforms[k+7]=placement(palm,hand,q)
             } else {

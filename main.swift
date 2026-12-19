@@ -13,7 +13,7 @@ func capture(_ folder:String) {
     let r=SCNRenderer(device:nil,options:nil)
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
-        venue.draw(game,name.hasPrefix("play") ? 1/30:1)
+        venue.draw(game,name.hasPrefix("play") ? 1/60:1)
         if name.hasPrefix("Player") {
             let a=venue.athletes[0]
             let angle:Float=name.hasSuffix("Front") ? .pi:name.hasSuffix("Side") ? 1.45:0
@@ -37,18 +37,30 @@ func capture(_ folder:String) {
         NSGraphicsContext.restoreGraphicsState()
         try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))
     }
+    if CommandLine.arguments.contains("--stereo") {
+        let audio=try! Soundstage(export:URL(fileURLWithPath:folder+"/stereo.wav"))
+        audio.listen(game,0)
+        for x:Float in [-6,6] {
+            audio.play("power",at:V(x,1,11))
+            for _ in 0..<60 {try! audio.writeFrame()}
+        }
+        audio.finish()
+        return
+    }
     if CommandLine.arguments.contains("--movie") {
         let audio=try! Soundstage(export:URL(fileURLWithPath:folder+"/audio.wav"))
         game.sound={ audio.play($0,at:game.ball) }
         var n=0
         func frame() {
-            autoreleasepool {
-                snap(String(format:"play%04d",n),true,1280,720)
-                audio.listen(game,venue.air.state.z)
-                try! audio.writeFrame()
-                n+=1
-                if n==170 {game.weather=3}
-                for _ in 0..<8 {game.step()}
+            for _ in 0..<2 {
+                autoreleasepool {
+                    snap(String(format:"play%04d",n))
+                    audio.listen(game,venue.air.state.z)
+                    try! audio.writeFrame()
+                    n+=1
+                    if n==340 {game.weather=3}
+                    for _ in 0..<4 {game.step()}
+                }
             }
         }
         game.clock=6
@@ -83,7 +95,7 @@ func capture(_ folder:String) {
     if CommandLine.arguments.contains("--weather") {
         for (i,name) in ["Sun","Clouds","Rain","Mist"].enumerated() {
             game.weather=i+1
-            snap(name,true,1280,720)
+            snap(name)
         }
         return
     }

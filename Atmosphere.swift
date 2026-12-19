@@ -123,7 +123,7 @@ final class Atmosphere {
         }
         for (i,n) in drops.enumerated() {
             n.isHidden=rain<0.01 || (game.fast && i==2)
-            n.opacity=CGFloat(rain*0.24)
+            n.opacity=CGFloat(rain*0.19)
             let p=(time*(0.67+Float(i)*0.063)).truncatingRemainder(dividingBy:1)
             n.simdPosition=V(p*1.6,-p*10,0)
         }
@@ -159,7 +159,7 @@ final class Atmosphere {
     float b = 0.64*exp(-pow(abs((u+9.0)*0.42),2.0)) + 0.18*exp(-abs((u+5.2)*3.3)) + 0.14*exp(-abs((u+4.4)*1.8));
     float shift = sin(0.4*x + h + aerosol.z*0.51);
     float air = b*(0.78+0.14*shift) * (0.29+0.71*smoothstep(0.0,3.4,h)) * smoothstep(-19.0,-14.0,x);
-    float gain = (aerosol.x*0.017+aerosol.y*0.012)*air;
+    float gain = (aerosol.x*0.029+aerosol.y*0.014)*air;
     _output.color = float4(mix(float3(1.0,0.71,0.38),float3(0.91,0.95,1.0),aerosol.y)*gain,1.0);
     """
     private static let lawn="""
@@ -169,10 +169,22 @@ final class Atmosphere {
     float2 p = (_surface.diffuseTexcoord - 0.5) * float2(24.32,40.96);
     float gust=conditions.w*0.13;
     float cloud=0.5+0.25*sin(dot(p,float2(0.34,0.21))+gust)+0.25*sin(dot(p,float2(-0.14,0.41))+gust*0.66);
-    float dry=conditions.x;
+
     float wet=conditions.y;
     float pool=smoothstep(0.57,0.93,cloud+0.10*sin(p.x*2.4+p.y*1.74));
     _surface.diffuse.rgb *= (0.79+0.21*smoothstep(0.17,0.7,cloud))*(1.0-0.34*wet);
-    _surface.roughness = mix(0.79+_surface.roughness*0.17,0.49-pool*0.31,wet);
+    float rough = 0.5 - pool*0.28 + (_surface.roughness-0.7)*0.19;
+    if (wet>0.01) {
+        float2 tile = p*3.0;
+        float2 seed = fract(floor(tile)*float2(0.1031,0.0973));
+        seed += dot(seed, seed.yx+33.33);
+        float rand = fract((seed.x+seed.y)*seed.x);
+        float age = fract(rand+conditions.w*(1.2+rand));
+        float radius = length(fract(tile)-0.5+0.29*(seed-floor(seed)-0.5));
+        float ring = (1.0-smoothstep(0.0,0.046,abs(radius-age*0.32)))*(1.0-age);
+        _surface.diffuse.rgb += 0.085*wet*pool*ring;
+        rough += 0.15*ring;
+    }
+    _surface.roughness = mix(0.79+_surface.roughness*0.17,rough,wet);
     """
 }

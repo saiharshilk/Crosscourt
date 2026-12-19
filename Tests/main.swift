@@ -56,3 +56,28 @@ for shot in Stroke.allCases {
     precondition(f.net==0 && simd_distance(f.landing,to)<0.18)
 }
 print("Scoring, timing and trajectories passed")
+
+// Opposing players running in opposite world directions should take the
+// same local steps. Exercise both forward rushes and lateral changes of foot.
+for i in 0..<120 {
+    let cycle=Float(i)/60
+    let velocity=V(5*cos(cycle*3),0,4*sin(cycle*3))
+    let a=Athlete(velocity:velocity,phase:cycle,stride:1)
+    let b=Athlete(velocity: -velocity,phase:cycle,stride:1)
+    let near=a.pose(m,cycle,0), far=b.pose(m,cycle,1)
+    for j in Joint.allCases {precondition(simd_distance(near[j],far[j])<0.00001)}
+    precondition(near[.LAnkle].x<near[.RAnkle].x)
+}
+for track in 1...m.poses.count {
+    for index in m.poses[track-1].indices {
+        let at=m.starts[track-1]+Float(index)/60
+        let player=Athlete(clip:track,time:at,weight:1)
+        let pose=player.pose(m,at)
+        precondition(pose.joints.allSatisfy{simd_length($0).isFinite})
+    }
+}
+g.reset(.match)
+for i in 1...5 {g.press(17);precondition(g.weather==i%5)}
+g.press(12);g.press(34)
+precondition(g.fast && g.showFPS && g.state == .ready)
+print("All motion tracks, mirrored footwork and settings passed")

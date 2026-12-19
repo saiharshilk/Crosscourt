@@ -36,7 +36,8 @@ final class Venue {
 
             let corner=root.add(nil,V(15.5*s,0,-23.1))
             corner.eulerAngles.y = CGFloat(-s*0.785)
-            corner.box(V(0,5,-2),V(14,12,0.3),navy)
+            corner.box(V(0,5,-3.9),V(16,12,0.3),navy)
+            gallery(corner,16,-3.66)
             for row in 0..<12 {
                 let h=Float(row)*0.46+2
                 corner.box(V(0,h,3-Float(row)*0.55),V(Float(row)*0.75+3,0.42,0.72),0x233d36)
@@ -47,6 +48,28 @@ final class Venue {
 
         }
         stands(V(0,0,-19.45),0,24)
+    }
+    func gallery(_ parent:Node,_ width:Float,_ depth:Float) {
+        // Recessed club boxes above the final tier, with two continuous
+        // brass rails, window mullions, and a slatted roof soffit.
+        let frame=Node()
+        frame.box(V(0,7.27,depth),V(width,0.35,1.4),teal)
+        let span=Int(width/1.5)
+        let size=width/Float(span)
+        for j in 0..<span {
+            let x=(Float(j)+0.5)*size-width/2
+            let tint=[0x374a47,0x293c38,0x495953,0x263a39][(j*13+j/3)%4]
+            let m=mat(tint)
+            m.roughness.contents=0.19;m.metalness.contents=0.63
+            frame.box(V(x,8.34,depth),V(size,1.95,0.08),tint)
+            frame.box(V(x-size/2,8.34,depth+0.15),V(0.084,2,0.29),0x20362b)
+            frame.rod(V(x,7.39,depth+0.56),V(x,8.07,depth+0.56),0.018,0xad843a)
+        }
+        for y:Float in [7.42,7.78,8.07,9.15] {
+            frame.rod(V(-width/2,y,depth+0.56),V(width/2,y,depth+0.56),0.026,0xad843a)
+        }
+        for z in 0..<9 {frame.box(V(0,9.4,depth+Float(z)*0.23),V(width,0.19,0.15),0x20382b)}
+        parent.addChildNode(frame.flattenedClone())
     }
     func buildNet() {
         let mesh=map("net.png")
@@ -110,6 +133,7 @@ final class Venue {
             }
         }
         batch()
+        gallery(n,width,-9.32)
         n.box(V(0,9,-12.7),V(width,1.9,0.48),navy)
         for k in -2...2 {
             let x=Float(k)*width/5

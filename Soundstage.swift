@@ -79,9 +79,9 @@ final class Soundstage {
     }
     func writeFrame() throws {
         guard let sink=file else {return}
-        let buf=AVAudioPCMBuffer(pcmFormat:stereo,frameCapacity:1470)!
+        let buf=AVAudioPCMBuffer(pcmFormat:stereo,frameCapacity:735)!
         for _ in 0..<8 {
-            let status=try engine.renderOffline(1470,to:buf)
+            let status=try engine.renderOffline(735,to:buf)
             if status == .success {try sink.write(from:buf);return}
         }
         throw NSError(domain:"Crosscourt.Audio",code:1)
