@@ -12,6 +12,14 @@ func capture(_ folder:String) {
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
         venue.draw(game,name.hasPrefix("play") ? 1/30:1)
+        if name.hasPrefix("Player") {
+            let a=venue.athletes[0]
+            let angle:Float=name.hasSuffix("Front") ? .pi:name.hasSuffix("Side") ? 1.45:0
+            let target=a.root.simdPosition+up*0.9
+            venue.camera.simdPosition=target+V(4.2*sin(angle),0.36,4.2*cos(angle))
+            venue.camera.eulerAngles=SCNVector3(-0.0855,angle,0)
+            venue.camera.camera!.fieldOfView=27
+        }
         let size=CGSize(width:w,height:h)
         let frame=r.snapshot(atTime:CFAbsoluteTimeGetCurrent(),with:size,antialiasingMode:.multisampling4X)
         let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
@@ -62,7 +70,10 @@ func capture(_ folder:String) {
         print("Rendered",n,"frames and",hit,"returns")
         return
     }
+    game.clock=6
     snap("Serve")
+    for view in ["Front","Side","Back"] {snap("Player"+view,false,720,980)}
+    venue.camera.eulerAngles=SCNVector3Zero
     game.paused=true;snap("Menu");game.paused=false
     game.press(49)
     for _ in 0..<434 {game.step()}

@@ -1,0 +1,137 @@
+import SceneKit
+import simd
+typealias M = simd_float4x4
+typealias Q = simd_quatf
+func direction(_ v:V)->V {v/max(0.0001,simd_length(v))}
+func rotate(_ m:M,_ v:V,_ w:Float)->V {
+    let r=m*SIMD4<Float>(v,w)
+    return V(r.x,r.y,r.z)
+}
+func frame(_ x:V,_ y:V)->Q {
+    let axis=direction(y)
+    var z=simd_cross(x,axis)
+    if simd_length(z)<0.001 {z=simd_cross(front,axis)}
+    z=direction(z)
+    return Q(simd_float3x3(columns:(simd_cross(axis,z),axis,z)))
+}
+func placement(_ source:V,_ dest:V,_ rotation:Q)->M {
+    var t=M(rotation)
+    t.columns.3=SIMD4(dest-rotation.act(source),1)
+    return t
+}
+func segment(_ a:V,_ b:V,_ c:V,_ d:V,_ base:Q=Q(angle:0,axis:up))->M {
+    let r=direction(b-a)
+    let q=Q(from:base.act(r),to:direction(d-c))*base
+    var t=M(q)
+    let delta=(simd_length(d-c)/max(0.001,simd_length(b-a))-1)*q.act(r)
+    for k in 0...2 {t[k]+=SIMD4(delta*r[k],0)}
+    t.columns.3=SIMD4(c-rotate(t,a,0),1)
+    return t
+}
+final class Human {
+    let data:Data,n:Int,e:SCNGeometryElement
+    var anchor=[V]()
+    let mesh=Node()
+    struct Skin {
+        var p:SIMD4<Float>,normal:SIMD4<Float>,bones:SIMD4<UInt16>,weights:SIMD4<Float>
+    }
+    struct Vertex {
+        var p:SIMD4<Float>,normal:SIMD4<Float>,color:SIMD4<Float>
+    }
+    var skin=[Skin](),vertices=[Vertex]()
+    var transforms=[M](repeating:matrix_identity_float4x4,count:23)
+    var cloth=SCNMaterial()
+    init(_ file:String) {
+        let raw=try! Data(contentsOf:assets.appendingPathComponent(file+".mesh"))
+        func read<T>(_ offset:Int,_ type:T.Type)->T { raw.withUnsafeBytes{$0.loadUnaligned(fromByteOffset:offset,as:type)} }
+        let count=Int(read(0,UInt32.self))
+        n=count
+        let m=Int(read(4,UInt32.self))
+        for i in 0..<17 {
+            let o=8+i*12
+            anchor.append(V(read(o,Float.self),read(o+4,Float.self),read(o+8,Float.self)))
+        }
+        let start=8+17*12, end=start+count*52
+        data=raw.subdata(in:start..<end)
+        e=SCNGeometryElement(data:raw.subdata(in:end..<raw.count),primitiveType:.triangles,primitiveCount:m,bytesPerIndex:4)
+        cloth.lightingModel = .lambert;cloth.isDoubleSided=true
+        cloth.diffuse.contents=NSColor.white
+    }
+    func bind(_ parent:Node) {
+        parent.addChildNode(mesh)
+        data.withUnsafeBytes{ bytes in
+            for i in 0..<n {
+                let start=i*52
+                func read<T>(_ offset:Int,_ type:T.Type)->T { bytes.loadUnaligned(fromByteOffset:start+offset,as:type) }
+                let pos=SIMD4(read(0,Float.self),read(4,Float.self),read(8,Float.self),Float(1))
+                let normal=SIMD4(read(12,Float.self),read(16,Float.self),read(20,Float.self),Float(0))
+                let c=SIMD4<Float>(read(24,SIMD4<UInt8>.self))/255
+                vertices.append(Vertex(p:pos,normal:normal,color:SIMD4(pow(c.x,2.2),pow(c.y,2.2),pow(c.z,2.2),1)))
+                skin.append(Skin(p:pos,normal:normal,bones:read(28,SIMD4<UInt16>.self),weights:read(36,SIMD4<Float>.self)))
+            }
+        }
+    }
+    func deform() {
+        for i in 0..<n {
+            let v=skin[i]
+            var pt=SIMD4<Float>.zero,nor=pt
+            for j in 0..<4 {
+                if v.weights[j]<=0 {break}
+                let m=transforms[Int(v.bones[j])]
+                pt += (m*v.p)*v.weights[j]
+                nor += (m*v.normal)*v.weights[j]
+            }
+            vertices[i].p=pt;vertices[i].normal=nor
+        }
+        let buffer=vertices.withUnsafeBytes{Data($0)}
+        func source(_ s:SCNGeometrySource.Semantic,_ o:Int,_ width:Int=3)->SCNGeometrySource {
+            SCNGeometrySource(data:buffer,semantic:s,vectorCount:n,usesFloatComponents:true,componentsPerVector:width,bytesPerComponent:4,dataOffset:o,dataStride:48)
+        }
+        let geometry=SCNGeometry(sources:[source(.vertex,0),source(.normal,16),source(.color,32,4)],elements:[e])
+        geometry.firstMaterial=cloth
+        mesh.geometry=geometry
+    }
+    func pose(_ p:Pose,_ turn:Float,_ pitch:Float,_ update:Bool=true) {
+        let pelvis=p[.pelvis], axis=p[.neck]-pelvis
+        let hips=frame(p[.RHip]-p[.LHip],mix(up,direction(axis),0.27))
+        let chest=frame(p[.RShoulder]-p[.LShoulder],axis)
+        let neck=p[.neck]+direction(axis)*0.061
+        let face=Q(angle:-turn,axis:up)*Q(angle:pitch,axis:right)
+        for i in 0...4 {
+            let t:[Float]=[0,0.18,0.39,0.66,1]
+            transforms[i]=placement(mix(anchor[0],anchor[1],t[i]),mix(pelvis,neck,t[i]),simd_slerp(hips,chest,t[i]))
+        }
+        transforms[5]=segment(anchor[1],anchor[2],neck,p[.head]-face.act(up*0.038),simd_slerp(chest,face,0.55))
+        transforms[6]=placement(anchor[2],p[.head]-face.act(up*0.038),face)
+        for s in 0...1 {
+            let j=3+s*7,k=7+s*8
+            let a=anchor,b=p.joints
+            let foot=b[j+3]-b[j+2]
+            let footRot=Q(angle:atan2(-foot.x,-foot.z),axis:up)*Q(angle:limit((foot.y+0.06)*5,-0.75,0.14),axis:right)
+            transforms[k]=segment(a[j],a[j+1],b[j],b[j+1],hips)
+            transforms[k+1]=segment(a[j+1],a[j+2],b[j+1],b[j+2],footRot)
+            transforms[k+2]=placement(a[j+2],b[j+2]-up*0.011,footRot)
+            let sh=b[j+4],el=b[j+5],hand=b[j+6]
+            let ray=direction(hand-el)
+            var wrist=hand-ray*0.086
+            let handle = p[.racketTip]-p[.RHand]
+            let palm=a[j+6]+V(s==1 ? -0.025:0.025,-0.008,0)
+            let hold=s==1 || simd_distance(hand,p[.RHand]+direction(handle)*0.105)<0.062
+            if hold {
+                let across=V(s==1 ? -0.03:0.03,0.035,-0.062)
+                let rest=frame(a[j+6]-a[j+5],across)
+                let target=frame(simd_cross(handle,ray),ray)*frame(simd_cross(across,a[j+6]-a[j+5]),a[j+6]-a[j+5]).inverse*rest
+                let q=target*rest.inverse
+                wrist=hand+q.act(a[j+5]-palm)
+                transforms[k+7]=placement(palm,hand,q)
+            } else {
+                transforms[k+7]=segment(a[j+5],a[j+6],wrist,hand,simd_slerp(chest,hips,0.48))
+            }
+            transforms[k+3]=segment(a[j+3],a[j+4],sh,el,chest)
+            transforms[k+4]=segment(a[j+3],a[j+4],sh,el,simd_slerp(chest,hips,0.28))
+            transforms[k+5]=segment(a[j+4],a[j+5],el,wrist,chest)
+            transforms[k+6]=segment(a[j+4],a[j+5],el,wrist,simd_slerp(chest,hips,0.48))
+        }
+        if update {deform()}
+    }
+}
