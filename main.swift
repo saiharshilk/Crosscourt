@@ -6,6 +6,7 @@ let app=NSApplication.shared
 let game=Match(Motion(assets.appendingPathComponent("motions.json")))
 let venue=Venue()
 let hud=HUD(game)
+if CommandLine.arguments.contains("--metal-test") {renderBenchmark(game,venue);exit(0)}
 
 func capture(_ folder:String) {
     let r=SCNRenderer(device:nil,options:nil)
@@ -39,11 +40,12 @@ func capture(_ folder:String) {
         var n=0
         func frame() {
             autoreleasepool {
-                snap(String(format:"play%04d",n),true,1152,720)
+                snap(String(format:"play%04d",n),true,1280,720)
                 n+=1
                 for _ in 0..<8 {game.step()}
             }
         }
+        game.clock=6
         for _ in 0..<25 {frame()}
         game.press(49)
         for _ in 0..<56 {frame()}
@@ -72,6 +74,7 @@ func capture(_ folder:String) {
     }
     game.clock=6
     snap("Serve")
+    snap("Retina",true,2560,1440)
     for view in ["Front","Side","Back"] {snap("Player"+view,false,720,980)}
     venue.camera.eulerAngles=SCNVector3Zero
     game.paused=true;snap("Menu");game.paused=false
@@ -142,7 +145,7 @@ class Delegate:NSObject,NSApplicationDelegate {
     var display:CADisplayLink!
     var audio=[String:NSSound]()
     var last:Double=0, accumulator:Double=0
-    var frames=0,elapsed:Double=0
+    var idle=false
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func applicationDidFinishLaunching(_ notification:Notification) {
         let bar=NSMenu(), main=NSMenu()
@@ -160,7 +163,7 @@ class Delegate:NSObject,NSApplicationDelegate {
         let v=SCNView(frame:bounds,options:nil)
         v.scene=venue.scene;v.pointOfView=venue.camera
         v.antialiasingMode = .multisampling4X;v.preferredFramesPerSecond=60
-        v.rendersContinuously=true;v.autoresizingMask=[.width,.height]
+        v.rendersContinuously=false;v.autoresizingMask=[.width,.height]
         hud.frame=bounds;hud.autoresizingMask=[.width,.height]
         root.addSubview(v);root.addSubview(hud)
         window.contentView=root
@@ -180,6 +183,8 @@ class Delegate:NSObject,NSApplicationDelegate {
         display.add(to:.main,forMode:.common)
     }
     @objc func update(_ link:CADisplayLink) {
+        if !window.isKeyWindow && idle {last=link.timestamp;return}
+        idle = !window.isKeyWindow
         let delta=min(0.067,max(0,link.timestamp-last))
         last=link.timestamp
         accumulator+=delta
@@ -190,10 +195,7 @@ class Delegate:NSObject,NSApplicationDelegate {
         venue.draw(game,Float(delta))
         SCNTransaction.commit()
         hud.needsDisplay=true
-        if CommandLine.arguments.contains("--bench") {
-            frames+=1;elapsed+=delta
-            if elapsed>6 {print("Display callbacks",frames,elapsed,window.backingScaleFactor,window.contentView!.bounds);app.terminate(nil)}
-        }
+
     }
 }
 let delegate=Delegate()

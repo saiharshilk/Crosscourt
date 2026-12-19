@@ -43,6 +43,18 @@ struct Motion {
         let i=Int(n)
         var p=rows[i]
         if i+1<rows.count { p.blend(rows[i+1],n-Float(i)) }
+        // Relax the wrists below the belt between points, then flow
+        // into the authored backswing without moving the contact key.
+        if k==6 && t < -1.4 {
+            let f=ease((-1.4-t)/0.6)
+            p[.RHand]=mix(p[.RHand],V(0.4,0.91,-0.002),f)
+            p[.LHand]=mix(p[.LHand],V(0.435,0.955,-0.165),f)
+            p[.RElbow]=mix(p[.RElbow],V(0.214,1.12,0.186),f)
+            p[.LElbow]=mix(p[.LElbow],V(0.194,1.17,-0.181),f)
+            let v=simd_normalize(mix(p[.racketTip]-p[.RHand],V(0.35,0.02,-0.53),f))
+            p[.racketThroat]=p[.RHand]+v*0.33
+            p[.racketTip]=p[.RHand]+v*0.64
+        }
         return p
     }
 }
@@ -74,9 +86,9 @@ struct Athlete {
             if direction.x<0 {wind.mirror()}
             p.blend(wind,run*abs(direction.x)*0.48)
             for (a,k,toe,sign) in [(Joint.LAnkle,Joint.LKnee,Joint.LToe,Float(-1)),(.RAnkle,.RKnee,.RToe,1)] {
-                let lift=max(0,sign*sin(cycle))
+                let lift=max(0,-sign*sin(cycle))
                 let swing=sign*cos(cycle)
-                let foot=V(0.21*sign,0.09+0.24*lift,0)+direction*(0.405*swing)
+                let foot=V(0.21*sign,0.09+0.24*lift,0)+direction*(min(0.48,simd_length(velocity)/(4*(1.57+simd_length(velocity)*0.145)))*swing)
                 p[a]=mix(p[a],foot,run)
                 p[toe]=mix(p[toe],foot+V(sign*0.035,-0.055-0.1*lift,-0.15)+direction*0.07,run)
                 p[k]=mix(p[k],V(0.19*sign,0.49+lift*0.13,-0.16)+direction*(0.22*swing+0.1*lift),run)

@@ -32,6 +32,7 @@ final class Human {
     let data:Data,n:Int,e:SCNGeometryElement
     var anchor=[V]()
     let mesh=Node()
+    private var mapping:SCNGeometrySource?
     struct Skin {
         var p:SIMD4<Float>,normal:SIMD4<Float>,bones:SIMD4<UInt16>,weights:SIMD4<Float>
     }
@@ -56,6 +57,11 @@ final class Human {
         e=SCNGeometryElement(data:raw.subdata(in:end..<raw.count),primitiveType:.triangles,primitiveCount:m,bytesPerIndex:4)
         cloth.lightingModel = .lambert;cloth.isDoubleSided=true
         cloth.diffuse.contents=NSColor.white
+        if file=="Rowan" || file=="Vale" {
+            cloth.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent("Cotton.png"))
+            cloth.diffuse.mipFilter = .linear
+            cloth.diffuse.maxAnisotropy=16
+        }
     }
     func bind(_ parent:Node) {
         parent.addChildNode(mesh)
@@ -87,7 +93,15 @@ final class Human {
         func source(_ s:SCNGeometrySource.Semantic,_ o:Int,_ width:Int=3)->SCNGeometrySource {
             SCNGeometrySource(data:buffer,semantic:s,vectorCount:n,usesFloatComponents:true,componentsPerVector:width,bytesPerComponent:4,dataOffset:o,dataStride:48)
         }
-        let geometry=SCNGeometry(sources:[source(.vertex,0),source(.normal,16),source(.color,32,4)],elements:[e])
+        if mapping==nil {
+            let uv=skin.enumerated().map { index,v -> CGPoint in
+                let uniform=vertices[index].color.z>0.37
+                let u=(uniform ? 0.25:0.75)+v.p.x*0.36+v.p.z*0.05
+                return CGPoint(x:CGFloat(u),y:CGFloat(0.99-v.p.y*0.507))
+            }
+            mapping=SCNGeometrySource(textureCoordinates:uv)
+        }
+        let geometry=SCNGeometry(sources:[source(.vertex,0),source(.normal,16),source(.color,32,4),mapping!],elements:[e])
         geometry.firstMaterial=cloth
         mesh.geometry=geometry
     }
@@ -119,9 +133,10 @@ final class Human {
             let hold=s==1 || simd_distance(hand,p[.RHand]+direction(handle)*0.105)<0.062
             if hold {
                 let across=V(s==1 ? -0.03:0.03,0.035,-0.062)
-                let rest=frame(a[j+6]-a[j+5],across)
-                let target=frame(simd_cross(handle,ray),ray)*frame(simd_cross(across,a[j+6]-a[j+5]),a[j+6]-a[j+5]).inverse*rest
-                let q=target*rest.inverse
+                let rest=a[j+6]-a[j+5]
+                let along=direction(handle)
+                let natural=direction(ray-along*simd_dot(ray,along)*0.47)
+                let q=frame(simd_cross(along,natural),natural)*frame(simd_cross(across,rest),rest).inverse
                 wrist=hand+q.act(a[j+5]-palm)
                 transforms[k+7]=placement(palm,hand,q)
             } else {

@@ -5,7 +5,7 @@ import AppKit
 final class Venue {
     let grounds=Grounds()
     let scene=SCNScene(), camera=Node(), net=Node(), ball=Node(), shadow=Node(), marker=Node(), machine=Node()
-    var athletes=[Player](), shadows=[Node](), crowd=[Node]()
+    var athletes=[Player](), footShadows=[Node](), shadows=[Node](), crowd=[Node]()
     let navy=0x143228, teal=0x27583f, white=0xeff7fd
     var follow=V.zero
     init() {
@@ -19,7 +19,7 @@ final class Venue {
         let l=key.light!
         l.type = .directional;l.color=color(0xfff9ef);l.intensity=1040
         key.look(at:SCNVector3(0,0,0))
-        l.castsShadow=true;l.shadowMapSize=CGSize(width:4096,height:4096)
+        l.castsShadow=true;l.shadowMapSize=CGSize(width:3072,height:3072)
         l.shadowColor=color(0x0a1f24,0.57);l.shadowMode = .deferred
         l.orthographicScale=19;l.shadowRadius=4;l.shadowSampleCount=12;l.shadowBias=0.002
         let rim=root.add(nil,V(8,6,10));rim.light=SCNLight();rim.light!.type = .directional
@@ -28,7 +28,8 @@ final class Venue {
         let sm=map("shadow.png");sm.writesToDepthBuffer=false
         for i in 0...1 {
             athletes.append(Player(root,i==1))
-            shadows.append(root.plane(.zero,1.7,0.86,sm,true))
+            shadows.append(root.plane(.zero,1.31,0.68,sm,true))
+            for _ in 0...1 {footShadows.append(root.plane(.zero,0.41,0.49,sm,true))}
         }
         shadow.plane(.zero,0.38,0.29,sm,true)
         let g=SCNSphere(radius:CGFloat(radius));g.segmentCount=24
@@ -85,7 +86,14 @@ final class Venue {
         let rows=[Node(),Node(),Node()]
         var seed:UInt32=713
         func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
+        func batch() {
+            for a in rows {
+                let f=a.flattenedClone();f.castsShadow=false;n.addChildNode(f);crowd.append(f)
+                a.childNodes.forEach{$0.removeFromParentNode()}
+            }
+        }
         for j in 0..<11 {
+            if j==2 || j==6 {batch()}
             let y=2.42+Float(j)*0.425,z = -1-Float(j)*0.81
             n.box(V(0,y-0.32,z),V(width,0.59,0.89),0x203e34)
             if j==6 {
@@ -112,7 +120,7 @@ final class Venue {
                 }
             }
         }
-        for a in rows {let f=a.flattenedClone();f.castsShadow=false;n.addChildNode(f);crowd.append(f)}
+        batch()
         n.box(V(0,9,-12.7),V(width,1.9,0.48),navy)
         for k in -2...2 {
             let x=Float(k)*width/5
@@ -128,7 +136,15 @@ final class Venue {
             let a=g.players[i]
             athletes[i].root.isHidden=i==1 && g.mode == .practice
             shadows[i].isHidden=athletes[i].root.isHidden
-            athletes[i].draw(a,a.pose(g.m,g.clock),i,g.ball)
+            let pose=a.pose(g.m,g.clock)
+            if !athletes[i].root.isHidden {athletes[i].draw(a,pose,i,g.ball,delta)}
+            for (k,j) in [(0,3),(1,10)] {
+                let foot=footShadows[i*2+k]
+                let location=a.pos+local(mix(pose.joints[j+2],pose.joints[j+3],0.42)*a.size,i)
+                foot.simdPosition=V(location.x,0.013,location.z)
+                foot.isHidden=athletes[i].root.isHidden
+                foot.opacity=CGFloat(limit(1-(location.y-0.06)*6.5))
+            }
             shadows[i].simdPosition=a.pos+up*0.007
         }
         machine.isHidden=g.mode != .practice
@@ -145,6 +161,6 @@ final class Venue {
         camera.eulerAngles=SCNVector3(-0.282+zoom*0.008,follow.x*0.017,0)
         camera.camera!.fieldOfView=CGFloat(20.7+zoom*24)
         ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
-        for (i,n) in crowd.enumerated() {n.simdPosition.y=0.009*sin(g.clock*2.2+Float(i)*3)}
+        for (i,n) in crowd.enumerated() {n.simdPosition.y=0.006*sin(g.clock*(1.6+Float(i%4)*0.17)+Float(i)*3)}
     }
 }

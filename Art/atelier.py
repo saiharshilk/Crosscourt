@@ -46,7 +46,7 @@ def build(other):
  skin=0x864b35 if other else 0xc88360
  hair=0x1b1314 if other else 0x35201a
  trim=0x423157 if other else 0x184433
- fabric=0xecebe3 if other else 0xf4f4ed
+ fabric=0xecebe3 if other else 0xe8e8e2
  # Curl distal fingers into a relaxed grip, around a transverse axis through the palm.
  original=v.copy()
  for s,sign in [('L',-1),('R',1)]:
@@ -86,6 +86,7 @@ def build(other):
     if y<1.69 and z<-.12:shade*=.9
    elif .48<y<.57:shade*=.94
    if y<.246:col=fabric
+   if .225<y<.24:col=0xb8bfb3
    ids[i]=vert(v[i],weights[i],col,0,shade)
   fs.append([ids[i] for i in face])
  # Hair follows the skull mesh, thickening toward the crown.
@@ -135,8 +136,6 @@ def build(other):
    cord(shoe(-.027,y,z),shoe(.027,y+.004,z+.007),.0026,foot,0xe6e4d9)
   for f in [-1,1]:
    for k in range(2):cord(shoe(f*.051,.045,-.078+k*.016),shoe(f*.045,.089,-.033+k*.016),.004,foot,trim)
-  for y,c in [(.212,trim),(.222,fabric),(.232,trim),(.242,fabric)]:
-   sweep([[[cx-sign*.016+.045*cos(a),h,cz-.003+.044*sin(a)] for a in np.linspace(0,2*pi,24,endpoint=False)] for h in [y,y+.01]],'Shin.'+s,c)
  # Clip MakeHuman garment topology at hems, collar and sleeve edges.
  for typ,fn in enumerate([shirt,shorts]):
   lookup={}
@@ -169,7 +168,7 @@ def build(other):
      else:
       direction=unit(np.array([x-side*.107 if y<.94 else x,0,z+.026]))
       q=p+direction*(.012+.003*sin(67*x-10*y)+.009*max(0,min(1,(.89-y)*8)))
-      col=0xe4e5df if other else 0xf5f5ee
+      col=0xe4e5df if other else 0xe8e8e3
      lookup[key]=vert(q,w,col,1,.97+.027*sin(87*x+23*z+13*y))
     out.append(lookup[key])
    fs.append(out)
@@ -247,5 +246,26 @@ def build(other):
   export(evalobj.data,suffix)
  obj.modifiers.remove(dec);mod.show_viewport=True;obj.select_set(False)
 for other in (False,True):build(other)
+# Two atlas zones, knit on the left, lightly mottled skin on the right.
+# UVs are calculated in the bind pose by the client.
+def bake():
+ rng=np.random.default_rng(525)
+ h=2048
+ y,x=np.ogrid[0:h,0:h]
+ wave=(.04*np.sin(.026*y+.025*x)+.045*np.sin(.038*x+.014*y))
+ fold=np.sin(.042*y+.03*x+np.sin(.026*x)*1.9+np.sin(.01*y)*2)
+ mask=np.exp(-((y-1000)/200)**2)
+ detail=rng.normal(0,1,(h,h))
+ knit=(np.cos(x*2.5)*np.cos(y*1.9)+.6*np.sin(y*2.7+x))*.025
+ val=np.where(x<1024,.87+knit+wave+.08*fold*mask+detail*.018,.94+.015*detail+wave*.32)
+ def store(name,data):
+  im=bpy.data.images.new(name,h,h,alpha=False)
+  pixels=np.ones((h,h,4),dtype='f')
+  pixels[:,:,:3]=data
+  im.pixels.foreach_set(pixels.flatten())
+  im.filepath_raw=str(assets/(name+'.png'))
+  im.file_format='PNG';im.save()
+ store('Cotton',val[:,:,None])
+bake()
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(art/'Players.blend'),compress=True)

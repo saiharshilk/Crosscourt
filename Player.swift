@@ -3,6 +3,12 @@ import simd
 final class Player {
     let root=Node(), racket=Node()
     let model:Human
+    private var plant=[V?](repeating:nil,count:2)
+    private var previous:Pose?
+    private var priorClip=0
+    private var priorTime:Float=0
+    private var blendStart:Pose?
+    private var change:Float=0
     let white=0xf9f9ee, dark=0x24272a
     init(_ parent:Node,_ cpu:Bool) {
         parent.addChildNode(root)
@@ -27,7 +33,28 @@ final class Player {
         racket.childNodes.forEach{$0.removeFromParentNode()}
         racket.addChildNode(flat)
     }
-    func draw(_ a:Athlete,_ p:Pose,_ i:Int,_ ball:V) {
+    func draw(_ a:Athlete,_ input:Pose,_ i:Int,_ ball:V,_ dt:Float) {
+        var p=input
+        if dt>0.2 {previous=nil;plant=[nil,nil];change=0}
+        if priorClip != a.clip && priorTime<0 && a.time < -0.13 {
+            blendStart=previous;change=1
+        }
+        if let start=blendStart,change>0 {
+            p.blend(start,change*ease(-a.time/0.11))
+            change=max(0,change-dt*9)
+        }
+        previous=p;priorClip=a.clip;priorTime=a.time
+        // Pin a planted ankle in court space. Release the constraint at
+        // toe-off or when the next purposeful adjustment step begins.
+        for (index,j) in [(0,3),(1,10)] {
+            let candidate=a.pos+local(p.joints[j+2]*a.size,i)
+            if p.joints[j+2].y<0.106 && simd_length(a.velocity)<1.4 {
+                if let fixed=plant[index],simd_distance(candidate,fixed)<0.085 {
+                    let shift=local(fixed-candidate,i)/a.size
+                    p.joints[j+2]+=shift;p.joints[j+3]+=shift;p.joints[j+1]+=shift*0.44
+                } else {plant[index]=candidate}
+            } else {plant[index]=nil}
+        }
         root.simdPosition=a.pos;root.simdScale=V(repeating:a.size);root.eulerAngles.y=i==0 ? 0:.pi
         var aim=local(ball-a.pos,i)-p[.head]
         if a.clip==6 && a.time < -1.4 {aim=mix(aim,V(0.2,0,-4),ease((-a.time-1.4)/0.45))}
