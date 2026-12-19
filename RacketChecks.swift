@@ -94,6 +94,9 @@ func checkRacket(_ g:Match) {
     precondition(simd_distance(before[.RHand],after[.RHand])>0.01)
     precondition(simd_distance(before[.racketTip],after[.racketTip])>0.05)
     precondition(before[.RAnkle]==after[.RAnkle] && before[.LAnkle]==after[.LAnkle])
+    precondition(g.chasing)
+    r.key(45);precondition(r.planted)
+    r.key(45);precondition(!g.chasing && !r.planted)
     let start=g.players[0].pos
     let c=Contact(tick:1,aim:.zero,body:start+V(0.58,0,0),track:2,shot:.drive)
     g.plan=c
@@ -121,10 +124,31 @@ func checkRacket(_ g:Match) {
     r.simulationClock=nil;r.phoneAt=r.now;r.poseAt=r.now;r.pause()
     g.players[0].pos=start
     print("Stationary drift, opposing assist and bounded left step passed")
-    r.key(45);g.queued = .drive
+    r.key(45);r.key(45);g.queued = .drive
     for _ in 0..<60 {g.humanMove(c)}
     precondition(g.players[0].pos==start)
     r.key(45)
+    r.key(45);precondition(g.chasing)
+    for x:Float in [-3.5,3.5] {
+        for hit in [false,true] {
+            g.reset(.practice);g.feedX=x;g.feedZ=8.5;g.start()
+            g.bodyInput=V(-x,0,0)
+            for _ in 0..<600 where g.state == .live && g.rally==1 {
+                if hit && g.remaining<=0.14 && g.release==nil {
+                    g.swing(.drive,.zero,0,x>0,0)
+                }
+                g.step()
+            }
+            precondition(g.players[0].pos.x*x>1)
+            precondition(hit ? g.rally==2:g.rally==1 && g.state == .result)
+            if hit {
+                let wide=abs(g.players[0].pos.x)
+                for _ in 0..<100 {g.step()}
+                precondition(abs(g.players[0].pos.x)<wide)
+            }
+        }
+    }
+    print("Auto footwork passed both wings, conflicting body input, no-swing misses and recovery")
     // Compare real first bounces for gentle and brisk wrist paths on
     // opposite boxes, including the reported 280 ms early release.
     for box in 0...1 {

@@ -110,7 +110,17 @@ final class HUD:NSView {
         let strict=g.mode.strict
         let q=g.queued==nil ? "Prepare" : g.release != nil ? (g.power==0 && !strict ? "Control":g.label()) : "Release in green"
         text(g.racketMode ? (g.release==nil ? "Swing in green":g.label()):q,x-142,y-12,14,white,.semibold)
-        text(g.state == .toss ? "Serve":g.queued?.rawValue ?? "Swing",x+142,y-12,13,mint,.bold,1)
+        var cue=g.state == .toss ? "Serve":g.queued?.rawValue ?? "Swing"
+        if g.chasing,g.release==nil,let c=g.plan {
+            switch c.track {
+            case 6:cue="Overhead"
+            case 7:cue="Forehand volley"
+            case 5:cue="Backhand volley"
+            case 2:cue="Forehand"
+            default:cue="Backhand"
+            }
+        }
+        text(cue,x+142,y-12,13,mint,.bold,1)
         rect(x-142,y+7,284,9,0x38516a,4)
         rect(x-142,y+7,l,9,0x91b0cb,4)
         let width:CGFloat=strict ? 50:63

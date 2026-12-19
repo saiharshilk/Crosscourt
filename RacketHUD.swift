@@ -45,7 +45,7 @@ extension HUD {
         }
         let turn=r.pose?.profile==true || r.now-r.poseAt>0.18
         rect(x+11,y+139,7,7,r.loss.isEmpty && !turn ? accent:0xffaf77,3.5)
-        text(r.simulationClock != nil ? "Simulated motion":r.loss.isEmpty ? (turn ? "Turn · Feet locked":"Phone + body tracked"):"Tracking paused",x+25,y+143,12,mint)
+        text(r.simulationClock != nil ? "Simulated motion":r.loss.isEmpty ? (g.chasing ? "Auto move · N":turn ? "Turn · Feet locked":r.footwork+" · N"):"Tracking paused",x+25,y+143,12,mint)
         if r.mirror,r.stage==4,r.loss.isEmpty,let shot=r.reading,r.now-r.readAt<1.35 {
             rect(x,y+161,178,32,ink,8)
             text(shot.rawValue,x+89,y+177,14,accent,.bold,0.5)

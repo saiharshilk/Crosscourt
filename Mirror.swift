@@ -96,6 +96,6 @@ extension HUD {
         else if r.now<r.coolUntil || !r.armed {message="Return to a still grip"}
         else {message=stages[r.stage]+"  ·  Move gently, then hold still"}
         text(message,w/2,cy-10,17,accent,.bold,0.5)
-        text("L  "+(g.leftGrip ? "Left":"Right")+" hand      T  "+r.tossName+" toss      N  "+(r.planted ? "Feet locked":"Step to move")+"      R  Reset      V  Exit",w/2,cy+26,13,mint,.semibold,0.5)
+        text("L  "+(g.leftGrip ? "Left":"Right")+" hand      T  "+r.tossName+" toss      N  "+r.footwork+"      R  Reset      V  Exit",w/2,cy+26,13,mint,.semibold,0.5)
     }
 }

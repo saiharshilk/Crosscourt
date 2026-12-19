@@ -28,6 +28,7 @@ final class Racket {
     var armed=false, raised=false,readyAt:Float?
     var mirror:Bool {paired && !started && !menu}
     var planted:Bool {get {g.lockFeet} set {g.lockFeet=newValue}}
+    var footwork:String {g.chasing ? "Auto move":planted ? "Feet locked":"Step to move"}
     var stepOrigin:Float?
     var started=false, stepSince=0.0,stepSign:Float=0
     var lastUp=V.zero,lastTime:Double=0
@@ -95,7 +96,7 @@ final class Racket {
     }
     func begin() {
         pause()
-        g.close=true
+        g.close=true;g.autoFeet=true
         link.failed={ [weak self] reason in DispatchQueue.main.async {self?.error=reason;self?.pause()} }
         link.ready={ [weak self] url,cert in DispatchQueue.main.async {
             guard let self=self,self.active else {return}
@@ -134,7 +135,13 @@ final class Racket {
         if k==37 && !playing {g.leftGrip.toggle();g.setup();reset();return}
         if !paired {return}
         if k==15 {reset();return}
-        if k==45 && !menu {planted.toggle();g.bodyInput = .zero;stepSign=0;return}
+        if k==45 && !menu {
+            if g.chasing {g.autoFeet=false;planted=true}
+            else if planted {planted=false}
+            else {g.autoFeet=true}
+            g.bodyInput = .zero;stepSign=0;stepOrigin=nil
+            return
+        }
         if k==17 && !playing {toss=(toss+1)%3;return}
         if [18,19,20,21].contains(k) {g.press(k);pause();started=false;menu=false;return}
         if k==53 || k==35 {pause();menu.toggle();return}
@@ -163,7 +170,7 @@ final class Racket {
         }
         guard playing,let p=pose,let base=neutral else {return}
         // Map a held displacement to one bounded step, never a running command.
-        let fresh = !planted && now-poseAt<0.16 && g.state == .live
+        let fresh = !g.chasing && !planted && now-poseAt<0.16 && g.state == .live
         let move=fresh ? Self.movement(p,base).x:0
         let signX:Float=move==0 ? 0:move>0 ? 1:-1
         if signX != stepSign {

@@ -10,6 +10,8 @@ struct Contact {
     var tick:Int, aim:V, body:V, track:Int, shot:Stroke
 }
 final class Match {
+    var autoFeet=true
+    var chasing:Bool {racketMode && autoFeet && !lockFeet}
     var racketMode=false, leftGrip=false, lockFeet=false
     var bodyInput=V.zero, motionAim=V.zero
     var sideCurve:Float=0, spinEstimate:Float=0
@@ -173,7 +175,7 @@ final class Match {
         guard let f=flight else {return}
         let i=receiver
         if mode != .match && i==1 {return}
-        if var c=plan,c.tick-tick<52 {
+        if var c=plan,c.tick-tick<52 || (i==0 && chasing) {
             if i==0,let shot=queued,c.shot != .overhead && (c.shot != .volley || (racketMode && shot == .slice)) {
                 c.shot=shot;plan=c
             }
@@ -183,6 +185,11 @@ final class Match {
         let pos=local(a.pos,i)
         var z=pos.z
         if i==1 { z=rally==1 ? 12.25 : limit(local(f.landing,i).z+3.25,3.1,12.55) }
+        if i==0 && chasing {
+            // Pick contact depth once per flight so running cannot shift the intercept.
+            let volley=mode == .practice && drill%3==2
+            z=volley ? 5.4:limit(f.landing.z+3.4,5.5,13.4)
+        }
         var lo=tick+1, hi=f.end
         while lo<hi {
             let mid=(lo+hi)/2
@@ -197,6 +204,14 @@ final class Match {
             if abs(f.samples[rising].z-f.samples[n].z)<1.25 {n=rising}
             else if n<f.first {
                 while n>tick+1 && f.samples[n].y<0.32 {n-=1}
+            }
+        }
+        if i==0 && chasing && n>f.first {
+            // Take a wide ball later when the first choice is out of reach.
+            while n+1<f.end && f.samples[n+1].z<15 && f.samples[n+1].y>0.32 {
+                let d=f.samples[n]-pos
+                if hypot(max(0,abs(d.x)-0.85),d.z+0.45)<Float(n)*dt*6.6 {break}
+                n+=1
             }
         }
         let ball=local(f.samples[n],i)
@@ -317,7 +332,7 @@ final class Match {
             if receiver==1 && mode != .match {finish(0,"In");return}
         }
         if tick>=f.end {
-            if mode != .match && receiver==0 {finish(1,"Out of reach",mode.strict ? label():"Move closer with WASD")}
+            if mode != .match && receiver==0 {finish(1,"Out of reach",racketMode ? (release==nil ? "Swing as the ball arrives":"Try again"):mode.strict ? label():"Move closer with WASD")}
             else {finish(1-receiver,"Second bounce")}
             return
         }
@@ -351,6 +366,17 @@ final class Match {
         }
     }
     func humanMove(_ c:Contact?) {
+        if chasing {
+            if let c=c,remaining>0 {
+                let target=V(limit(c.body.x,-7.8,7.8),0,limit(c.body.z,0.9,16.1))
+                players[0].move(target,7.6)
+            } else if receiver==1 && tick>45 {
+                players[0].move(V(0,0,11.95),4.6)
+            } else {
+                players[0].velocity = .zero;players[0].stride=0
+            }
+            return
+        }
         if racketMode && (lockFeet || bodyInput.x==0) {players[0].velocity = .zero;players[0].stride=0;return}
         var dir=racketMode ? bodyInput:V(axis(2,0),0,axis(1,13))
         dir/=max(1,simd_length(dir))
