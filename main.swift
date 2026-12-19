@@ -4,7 +4,17 @@ import simd
 
 let app=NSApplication.shared
 let windowTest=CommandLine.arguments.contains("--window-test")
+if let i=CommandLine.arguments.firstIndex(of:"--link-test") {
+    let link=RacketLink()
+    link.ready={url,_ in print(url);fflush(stdout)}
+    link.failed={reason in print(reason);exit(1)}
+    link.receive={p in print("Accepted",p.seq);fflush(stdout)}
+    link.start(test:URL(fileURLWithPath:CommandLine.arguments[i+1]))
+    RunLoop.current.run(until:Date(timeIntervalSinceNow:12))
+    link.stop();exit(0)
+}
 let game=Match(Motion(assets.appendingPathComponent("motions.json")))
+if CommandLine.arguments.contains("--racket-test") {checkRacket(game);exit(0)}
 let venue=Venue()
 let hud=HUD(game)
 if CommandLine.arguments.contains("--metal-test") {renderBenchmark(game,venue);exit(0)}
@@ -36,6 +46,14 @@ func capture(_ folder:String) {
         }
         NSGraphicsContext.restoreGraphicsState()
         try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))
+    }
+    if CommandLine.arguments.contains("--controller-ui") {
+        let r=Racket(game);hud.racket=r;r.pause()
+        r.makeQR("https://127.0.0.1:12345/#DEMO-NOT-FOR-PAIRING")
+        snap("Pairing",true,1280,720)
+        r.paired=true;r.error="Phone disconnected · Open Safari"
+        snap("Disconnected",true,1280,720)
+        return
     }
     if CommandLine.arguments.contains("--stereo") {
         let audio=try! Soundstage(export:URL(fileURLWithPath:folder+"/stereo.wav"))
@@ -136,13 +154,22 @@ class Window:NSWindow {
     override func sendEvent(_ e:NSEvent) {
         if e.type == .keyUp {game.lift(Int(e.keyCode));return}
         if e.type == .keyDown && e.modifierFlags.intersection([.command,.control,.option]).isEmpty {
-            if !e.isARepeat {game.press(Int(e.keyCode))}
+            if !e.isARepeat {
+                let code=Int(e.keyCode)
+                if code==9 {
+                    if let r=hud.racket {r.end();hud.racket=nil}
+                    else {let r=Racket(game);hud.racket=r;r.begin()}
+                    hud.needsDisplay=true
+                } else if let r=hud.racket {r.key(code)}
+                else {game.press(code)}
+            }
             return
         }
         super.sendEvent(e)
     }
     override func resignKey() {
         super.resignKey()
+        hud.racket?.focused=false;hud.racket?.pause()
         game.keys.removeAll()
         if game.state == .live || game.state == .toss {game.paused=true}
     }
@@ -246,6 +273,7 @@ class Delegate:NSObject,NSApplicationDelegate,SCNSceneRendererDelegate {
         }
         if !windowTest && !window.isKeyWindow && idle {last=link.timestamp;return}
         idle = !window.isKeyWindow
+        hud.racket?.update(!idle)
         let delta=min(0.067,max(0,link.timestamp-last))
         last=link.timestamp
         accumulator+=delta

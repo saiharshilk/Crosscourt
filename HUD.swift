@@ -1,11 +1,13 @@
 import Cocoa
 final class HUD:NSView {
     let g:Match
+    var racket:Racket?
     var fps=0
     private var lastStatus:Int?
     // Keep the Retina overlay cached between score, cue and menu changes.
     // During a swing only the timing strip needs to be repainted each tick.
     func refresh() {
+        if racket != nil {needsDisplay=true;return}
         var status=Hasher()
         status.combine(g.mode);status.combine(g.state);status.combine(g.paused)
         status.combine(g.difficulty);status.combine(g.oneHand);status.combine(g.close)
@@ -107,7 +109,7 @@ final class HUD:NSView {
         let l=CGFloat(progress)*284
         let strict=g.mode.strict
         let q=g.queued==nil ? "Prepare" : g.release != nil ? (g.power==0 && !strict ? "Control":g.label()) : "Release in green"
-        text(q,x-142,y-12,14,white,.semibold)
+        text(g.racketMode ? (g.release==nil ? "Swing in green":g.label()):q,x-142,y-12,14,white,.semibold)
         text(g.state == .toss ? "Serve":g.queued?.rawValue ?? "Swing",x+142,y-12,13,mint,.bold,1)
         rect(x-142,y+7,284,9,0x38516a,4)
         rect(x-142,y+7,l,9,0x91b0cb,4)
@@ -143,6 +145,7 @@ final class HUD:NSView {
         }
         text("Headphones recommended",x+605,y+264,14,mint)
         text("for spatial audio.",x+605,y+284,14,mint)
+        text("V    "+(racket==nil ? "Pair iPhone":"Disconnect iPhone"),x+605,y+333,15,accent)
         rect(x+28,y+378,844,1,0x39594b)
         text("Tap a shot for control or hold and release in green for power.",x+28,y+403,15)
         text("Manual drills require a timed release. Number keys start a new session.",x+28,y+431,14,muted,.medium)
@@ -155,6 +158,10 @@ final class HUD:NSView {
         NSGraphicsContext.current!.cgContext.scaleBy(x:scale,y:scale)
         w=size.width/scale;h=size.height/scale
         board()
+        if let r=racket {
+            if !r.playing || (g.state != .result && g.state != .over) {motionPanel(r);return}
+            motionPanel(r)
+        }
         if g.state == .ready {
             if g.clock<5 {guide()}
             let serve=g.serving==0

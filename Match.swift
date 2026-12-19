@@ -10,6 +10,19 @@ struct Contact {
     var tick:Int, aim:V, body:V, track:Int, shot:Stroke
 }
 final class Match {
+    var racketMode=false, leftGrip=false
+    var bodyInput=V.zero, motionAim=V.zero
+    var sideCurve:Float=0, spinEstimate:Float=0, swingEstimate:Float=0
+    var forehand:Bool?
+    var report="", reportTime:Float = -10
+    func grip(_ p:V,_ i:Int)->V { i==0 && racketMode && leftGrip ? V(-p.x,p.y,p.z):p }
+    func swing(_ stroke:Stroke,_ pace:Float,_ aim:V,_ curve:Float,_ estimate:Float,_ spin:Float,_ side:Bool,_ delay:Float) {
+        guard racketMode && !paused && wantsInput && release==nil && remaining<0.53 else {return}
+        motionAim=aim;power=max(0.01,limit(pace));queued=stroke
+        release=remaining-0.14+delay
+        sideCurve=curve;spinEstimate=spin;swingEstimate=estimate;forehand=side
+        if state == .live {predict()}
+    }
     var weather=0, fast=false, showFPS=false
     let m:Motion
     var mode:Mode = .match, state:State = .ready
@@ -31,15 +44,15 @@ final class Match {
         return Float(c.tick-tick)*dt
     }
     var wantsInput:Bool { state == .toss && serving==0 || state == .live && receiver==0 && (mode != .serve) }
-    var aimX:Float {axis(124,123)}
-    var aimZ:Float {axis(125,126)}
+    var aimX:Float {racketMode ? motionAim.x:axis(124,123)}
+    var aimZ:Float {racketMode ? motionAim.z:axis(125,126)}
     func axis(_ a:Int,_ b:Int)->Float {Float((keys.contains(a) ? 1:0)-(keys.contains(b) ? 1:0))}
     func sfx(_ n:String){if !mute {sound?(n)}}
     init(_ motion:Motion) {m=motion; setup()}
     func reset(_ new:Mode) {
         mode=new; score=Score(); attempts=0; hits=0; second=false; drill=0; paused=false; setup()
     }
-    func clear() {queued=nil;held=0;power=0;release=nil}
+    func clear() {motionAim = .zero;sideCurve=0;spinEstimate=0;forehand=nil;queued=nil;held=0;power=0;release=nil}
     func setup() {
         state = .ready; timer=0;clear(); rally=0; speed=0;flight=nil;plan=nil;bounce=nil
         last="";feedback="";result="";detail=""
@@ -62,7 +75,7 @@ final class Match {
             ball=world(m.sample(6,-2)[.LHand],serving)
         }
     }
-    func world(_ p:V,_ i:Int)->V {players[i].pos+local(p*players[i].size,i)}
+    func world(_ p:V,_ i:Int)->V {players[i].pos+local(grip(p,i)*players[i].size,i)}
     func start() {
         if mode == .practice {
             send(1,ball,V(feedX,0,feedZ),.drive,0,0)
@@ -101,6 +114,10 @@ final class Match {
         }
     }
     func timing()->Float? {
+        if racketMode {
+            guard let d=release,abs(d)<=(mode.strict ? 0.095:0.30) else {return nil}
+            return d
+        }
         if mode.strict {
             guard let delta=release,abs(delta)<=0.095 else {return nil}
             return delta
@@ -115,7 +132,14 @@ final class Match {
         return ms<=12 ? "On time" : "\(ms) ms "+(d>0 ? "early":"late")
     }
     func send(_ i:Int,_ from:V,_ to:V,_ shot:Stroke,_ power:Float,_ err:Float) {
-        let f=Flight(from,to,shot,power,err)
+        let tracked=racketMode && i==0
+        let f=Flight(from,to,shot,power,err,tracked ? sideCurve:0,tracked ? spinEstimate:nil)
+        if tracked {
+            let spot=f.landing
+            let zone=f.net>0 ? "Net":String(format:"%.1f m %@  ·  %.1f m deep",abs(spot.x),spot.x<0 ? "left":"right",abs(spot.z))
+            report=String(format:"Swing ≈%.0f km/h  ·  %@ ≈%.0f rpm  ·  ",swingEstimate,shot.rawValue,abs(spinEstimate)*9.5493)+label()+"  ·  "+zone
+            reportTime=clock
+        }
         flight=f;ball=from;tick=0;receiver=1-i;rally+=1;state = .live
         plan=nil;speed=f.speed;clear()
         bounce=f.net==0 ? f.landing:nil
@@ -172,7 +196,8 @@ final class Match {
             }
         }
         let ball=local(f.samples[n],i)
-        let right=ball.x>=pos.x
+        var right=grip(ball-pos,i).x>=0
+        if i==0 && racketMode,let side=forehand,abs(ball.x-pos.x)<0.41 {right=side}
         let air=n<f.first && (rally != 1 || mode == .practice)
         let q:Stroke=i==0 ? queued ?? .drive : (rally%5==0 ? .slice:.top)
         let track:Int, shot:Stroke
@@ -181,7 +206,7 @@ final class Match {
         else if right {track=2;shot=q}
         else if q == .slice || q == .drop {track=5;shot=q}
         else {track=(i==0 && oneHand) || (i==1 && difficulty>1) ? 4:3;shot=q}
-        let anchor=m.sample(track,0).sweet*a.size
+        let anchor=grip(m.sample(track,0).sweet,i)*a.size
         let target=ball-anchor
         let body=V(target.x,0,max(0.85,target.z))
         plan=Contact(tick:n,aim:f.samples[n],body:local(body,i),track:track,shot:shot)
@@ -311,7 +336,7 @@ final class Match {
             let swingTime = active ? t : min(t,-0.23)
             players[i].clip=c.track;players[i].time=swingTime
             players[i].weight=min(1,a.weight+dt*6)
-            let correction=local(c.aim-a.pos,i)/a.size-m.sample(c.track,0).sweet
+            let correction=grip(local(c.aim-a.pos,i),i)/a.size-m.sample(c.track,0).sweet
             players[i].offset=correction*min(1,1.1/max(0.01,simd_length(correction)))
             players[i].open=c.shot == .slice ? 0.28:0
             if active {players[1-i].split=t}
@@ -322,14 +347,14 @@ final class Match {
         }
     }
     func humanMove(_ c:Contact?) {
-        var dir=V(axis(2,0),0,axis(1,13))
+        var dir=racketMode ? bodyInput:V(axis(2,0),0,axis(1,13))
         dir/=max(1,simd_length(dir))
         let pos=players[0].pos
         var target=pos+dir
         var speed:Float=6.1
         if let c=c,remaining>0 {
             let near=simd_distance(c.body,pos)<1.32
-            if near && queued != nil && (dir.z==0 || remaining<0.35) {
+            if near && (queued != nil || (racketMode && remaining<0.32)) && (dir.z==0 || remaining<0.35) {
                 target=c.body;speed=4.9
             }
         }

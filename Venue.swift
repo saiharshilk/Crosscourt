@@ -156,9 +156,10 @@ final class Venue {
             shadows[i].isHidden=athletes[i].root.isHidden
             let pose=a.pose(g.m,g.clock,i)
             if !athletes[i].root.isHidden {athletes[i].draw(a,pose,i,g.ball,delta)}
+            if i==0 && g.racketMode && g.leftGrip {athletes[i].root.simdScale.x = -a.size}
             for (k,j) in [(0,3),(1,10)] {
                 let foot=footShadows[i*2+k]
-                let location=a.pos+local(mix(pose.joints[j+2],pose.joints[j+3],0.42)*a.size,i)
+                let location=a.pos+local(g.grip(mix(pose.joints[j+2],pose.joints[j+3],0.42),i)*a.size,i)
                 foot.simdPosition=V(location.x,0.013,location.z)
                 foot.isHidden=athletes[i].root.isHidden
                 foot.opacity=CGFloat(limit(1-(location.y-0.06)*6.5))

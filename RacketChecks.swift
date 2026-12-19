@@ -1,0 +1,61 @@
+import Cocoa
+import simd
+
+// Run from a separate CLI process. Do not start a camera or use stored credentials.
+func checkRacket(_ g:Match) {
+    let r=Racket(g)
+    let base=CourtPose(left:.init(0.36,0.48),right:.init(0.64,0.48),lw:nil,rw:nil,le:nil,re:nil,hips:.init(0.5,0.88),nose:nil)
+    var move=base
+    move.left.x+=0.15;move.right.x+=0.15
+    precondition(Racket.movement(move,base).x>0.85 && Racket.movement(base,base) == .zero)
+    move.left.x-=0.24
+    precondition(Racket.movement(move,base).z < -0.5)
+    r.paired=true;g.racketMode=true;r.pause();r.pose=base
+    var seq=0
+    func packet(_ x:Float,_ y:Float,_ z:Float) {
+        seq+=1
+        let t=r.now
+        r.poseAt=t
+        r.input(Packet(id:"test",seq:seq,time:t,rate:[x,y,z],gravity:[0,9.8,0],acceleration:[0,0,0],tap:0),t)
+    }
+    packet(0,0,0);r.stillSince-=1.3;packet(0,0,0)
+    precondition(r.stage==1)
+    for sign:Float in [1,-1,1] {
+        r.coolUntil=0;packet(0,0,0);packet(200*sign,90,50);packet(0,0,0)
+    }
+    precondition(r.stage==4 && r.patterns.count==3 && !r.playing)
+    for left in [false,true] {
+        g.leftGrip=left
+        g.reset(.serve);r.pause();r.tap();r.tap()
+        precondition(g.state == .toss)
+        while g.remaining>0.14 {g.step()}
+        r.coolUntil=0;packet(0,0,0);packet(185,82,40)
+        precondition(g.release != nil)
+        for _ in 0..<100 {g.step()}
+        precondition(!g.report.isEmpty && g.rally==1)
+        r.phoneAt-=1;r.update(true)
+        precondition(g.paused && !r.playing)
+        let time=g.clock;g.step();precondition(g.clock==time)
+        packet(0,0,0);r.update(true);precondition(g.paused)
+        r.tap();r.poseAt-=1;r.update(true);precondition(g.paused && r.pose==nil)
+        r.pose=base;r.poseAt=r.now
+    }
+    g.leftGrip=false;g.reset(.practice);g.feedX=0.95;g.feedZ=8.5
+    r.pause();r.tap();r.tap()
+    for _ in 0..<650 {
+        if g.wantsInput && g.remaining<0.155 && g.release==nil {
+            r.coolUntil=0;packet(0,0,0);packet(188,80,46)
+        }
+        g.step()
+        if g.rally==2 {break}
+    }
+    precondition(g.rally==2 && g.report.contains("rpm"))
+    r.update(false);precondition(!r.playing && g.paused)
+    r.focused=true;r.poseAt=r.now;r.phoneAt=r.now
+    g.reset(.match);r.pause();r.toss=1;r.tap()
+    r.pose?.lw = .init(0.32,0.1);r.update(true)
+    precondition(g.state == .toss)
+    g.reset(.match);r.toss=2;r.update(true);g.clock+=2.1;r.update(true)
+    precondition(g.state == .toss)
+    print("Motion simulation passed. Calibration, movement, left and right serves, phone and pose loss, deliberate resume and forehand return.")
+}

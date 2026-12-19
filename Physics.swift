@@ -34,7 +34,7 @@ struct Flight {
     var first=0, end=0, net=0, cord=0
     var speed=0
     var landing:V {samples[first]}
-    init(_ start:V,_ target:V,_ kind:Stroke,_ power:Float,_ error:Float=0) {
+    init(_ start:V,_ target:V,_ kind:Stroke,_ power:Float,_ error:Float=0,_ curve:Float=0,_ measuredSpin:Float?=nil) {
         let horizontal=V(target.x-start.x,0,target.z-start.z)
         let d=simd_length(horizontal)
         let dir=horizontal/max(d,0.01)
@@ -51,7 +51,7 @@ struct Flight {
         }
         var vx=pace
         var vy:Float=0
-        let spin=kind.spin
+        let spin=measuredSpin ?? kind.spin
         // Solve the vertical component at a fixed horizontal speed. Slow low balls
         // until a legal arc exists, then apply the player's timing error.
         for _ in 0..<7 {
@@ -76,6 +76,7 @@ struct Flight {
         for i in 1...1200 {
             let last=b.p
             b.step()
+            b.v.x+=curve*dt*(first==0 ? 1:0.35)
             if last.z*b.p.z<=0 && abs(b.p.x)<6.41 && b.p.y<netHeight(b.p.x)+radius {
                 if b.p.y>netHeight(b.p.x)-0.025 {
                     cord=i; b.v *= 0.61; b.v.y=abs(b.v.y)*0.4+0.6

@@ -1,6 +1,6 @@
 # Crosscourt • Harbour Club
 
-Open the sibling Crosscourt.app on this Apple Silicon Mac. The game is local, uses no network service and does not request the camera or microphone. The grass court is a visual change. Ball speed, bounce, scoring and the four modes keep the keyboard version's rules.
+Open the sibling Crosscourt.app on this Apple Silicon Mac. Keyboard play is offline. Press V to opt into local iPhone pairing and built-in Mac camera tracking. No microphone is used. The grass court is a visual change. Ball speed, bounce, scoring and the four modes keep the keyboard version's rules.
 
 | Keys | Action |
 |---|---|
@@ -17,6 +17,22 @@ Open the sibling Crosscourt.app on this Apple Silicon Mac. The game is local, us
 | I | Show or hide the rendered frame rate |
 
 Tap for control. For power hold and release in green. In manual drills release within 95 ms of the cue. Move close to the predicted bounce and use a shot key to let the final step assist align the racket. Approach the net for volleys.
+
+## iPhone racket preview
+
+Read [the setup guide](Assets/Racket%20setup.txt) before pairing. Press V to open the QR panel and G there for the guide. Use your own private Wi-Fi. A one-time local certificate trust step on iPhone is needed for Safari motion. Only share the public Crosscourt.cer via AirDrop from your Mac. The app generates a local TLS identity with the system OpenSSL tool and binds the server to a private interface. The root signing key is discarded. The server credential stays in the user Application Support folder and is imported into memory on macOS 15 or later. The active QR contains a session secret and should stay private.
+
+A camera request follows the first paired motion packet. Vision processes the front-facing pose locally. Phone rotations, grip calibration and visible joints drive the controller. A signal gap longer than 450 ms pauses play. Tap to resume. V disconnects and resets the current point. Camera and phone tracking are experimental. The measured frame rates below are for keyboard play.
+
+Run these checks from Source after building. They use synthetic inputs and loopback TLS. No camera, live network pairing or trust settings are needed.
+
+```sh
+../Crosscourt.app/Contents/MacOS/Crosscourt --racket-test
+python3 Tests/link.py
+node Tests/phone.js
+```
+
+Physical tests remain open on iPhone 11 and iPhone 15 Pro Max. Check permission prompts, a short neutral calibration and controlled swings in ball machine mode. Verify loss and recovery by leaving Safari and stepping out of view. Compare trajectory and timing against the keyboard version before relying on the estimates.
 
 ## Lighting and sound
 
