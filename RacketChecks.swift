@@ -99,6 +99,28 @@ func checkRacket(_ g:Match) {
     g.plan=c
     for _ in 0..<60 {g.humanMove(c)}
     precondition(g.players[0].pos==start)
+    g.queued = .drive
+    g.players[0].velocity=V(3,0,0)
+    for _ in 0..<60 {g.humanMove(c)}
+    precondition(g.players[0].pos==start && g.players[0].velocity == .zero)
+    var lean=base
+    lean.left.x+=0.09;lean.right.x+=0.09;lean.rw = .init(0.04,0.42)
+    precondition(Racket.movement(lean,base) == .zero)
+    r.playing=true;g.state = .live
+    r.simulationClock=50
+    for i in 0..<720 {
+        r.simulationClock=50+Double(i)/240;r.phoneAt=r.now;r.poseAt=r.now
+        var p=base
+        p.left.x-=0.17;p.right.x-=0.17;p.hips?.x-=0.17
+        r.pose=p;r.update(true);g.humanMove(c)
+        precondition(g.players[0].pos.x<=start.x)
+    }
+    let step=start.x-g.players[0].pos.x
+    precondition(step>1 && step<2.75)
+    r.pose=base;r.update(true);precondition(g.bodyInput == .zero)
+    r.simulationClock=nil;r.phoneAt=r.now;r.poseAt=r.now;r.pause()
+    g.players[0].pos=start
+    print("Stationary drift, opposing assist and bounded left step passed")
     r.key(45);g.queued = .drive
     for _ in 0..<60 {g.humanMove(c)}
     precondition(g.players[0].pos==start)
@@ -110,6 +132,7 @@ func checkRacket(_ g:Match) {
             var landing:V?
             for rate:Float in [20,400] {
                 g.reset(.serve);g.drill=box;g.setup();r.pause();r.started=false;r.tap()
+                precondition(g.state == .toss && g.remaining<=0.95)
                 while g.remaining>remaining {g.step()}
                 r.coolUntil=0
                 for _ in 0..<10 {packet(0,0,0)}

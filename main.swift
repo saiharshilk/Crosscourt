@@ -107,6 +107,9 @@ func capture(_ folder:String) {
             precondition(abs(simd_dot(rot.act(front),r.screen.normal))>0.999)
             precondition(simd_dot(rot.act(up),r.screen.shaft)>0.999)
         }
+        game.racketMode=true;game.close=true;game.reset(.match);r.tap()
+        for _ in 0..<90 {game.step()}
+        snap("PhoneServe",true,1440,900)
         print("3D string bed and shaft matched four simulated phone orientations")
         return
     }

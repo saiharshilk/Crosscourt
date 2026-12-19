@@ -28,6 +28,7 @@ final class Racket {
     var armed=false, raised=false,readyAt:Float?
     var mirror:Bool {paired && !started && !menu}
     var planted:Bool {get {g.lockFeet} set {g.lockFeet=newValue}}
+    var stepOrigin:Float?
     var started=false, stepSince=0.0,stepSign:Float=0
     var lastUp=V.zero,lastTime:Double=0
     var wrist=V.zero, twist=V.zero, neutralUp=V.zero, arm=V.zero
@@ -49,7 +50,7 @@ final class Racket {
         if (now-poseAt>0.45 && !bridging) || pose==nil {return "Step into view · Show both shoulders"}
         return ""
     }
-    var prompt:String {
+    func updateHand() {
         let sign:Float=g.leftGrip ? -1:1
         if let p=pose {
             if lastPoseStamp != poseAt {
@@ -76,12 +77,15 @@ final class Racket {
                 arm=mix(arm,target,arm == .zero ? 1:0.44)
             }
         }
+    }
+    var prompt:String {
         if !loss.isEmpty {return loss}
         return ["Hold still in a comfortable grip","Make a short forehand","Make a short backhand","Make a compact serve motion","Tap the phone to resume"][stage]
     }
-    init(_ game:Match) {g=game}
+    let previousCamera:Bool
+    init(_ game:Match) {g=game;previousCamera=game.close}
     func pause() {
-        path.removeAll();playing=false;stepSince=0;stepSign=0;g.paused=true;g.keys.removeAll();g.bodyInput = .zero;readyAt=nil;armed=false
+        path.removeAll();playing=false;stepOrigin=nil;stepSince=0;stepSign=0;g.paused=true;g.keys.removeAll();g.bodyInput = .zero;readyAt=nil;armed=false
     }
     func makeQR(_ url:String) {
             let filter=CIFilter(name:"CIQRCodeGenerator")!
@@ -91,6 +95,7 @@ final class Racket {
     }
     func begin() {
         pause()
+        g.close=true
         link.failed={ [weak self] reason in DispatchQueue.main.async {self?.error=reason;self?.pause()} }
         link.ready={ [weak self] url,cert in DispatchQueue.main.async {
             guard let self=self,self.active else {return}
@@ -117,7 +122,7 @@ final class Racket {
     }
     func end(){
         active=false;link.stop();camera.stop();preview=nil
-        g.racketMode=false;planted=false;g.leftGrip=false;g.bodyInput = .zero;g.report=""
+        g.close=previousCamera;g.racketMode=false;planted=false;g.leftGrip=false;g.bodyInput = .zero;g.report=""
         g.setup();g.paused=true
     }
     func reset(){
@@ -141,9 +146,8 @@ final class Racket {
         if playing && (g.state == .live || g.state == .toss) {pause();return}
         if !playing {
             path.removeAll()
-            let first = !started
             started=true;playing=true;menu=false;g.paused=false;coolUntil=now+0.16
-            if first && toss==0 && g.state == .ready {g.start()}
+            if toss==0 && g.state == .ready {g.start()}
             return
         }
         if g.state == .over {g.reset(g.mode);return}
@@ -151,26 +155,25 @@ final class Racket {
     }
     func update(_ isFocused:Bool) {
         focused=isFocused
-        let sign:Float=g.leftGrip ? -1:1
-        var target=V(0.41,1.08,-0.48)
-        if let p=pose,let hand=g.leftGrip ? p.lw:p.rw {
-            let scale:Float=0.43/max(0.14,p.width)
-            target.x=limit((hand.x-p.center.x)*scale*sign,-0.25,0.76)
-            target.y=limit(1.41-(hand.y-p.center.y)*scale,0.82,1.96)
-        }
-        arm=mix(arm,target,arm == .zero ? 1:0.29)
+        updateHand()
         if !loss.isEmpty {
             if now-poseAt>0.45 {pose=nil}
             if now-previewAt>0.6 {preview=nil}
             stillSince=0;peak = .zero;pause();return
         }
         guard playing,let p=pose,let base=neutral else {return}
-        let move=Self.movement(p,base)
-        let signX:Float=move.x==0 ? 0:move.x>0 ? 1:-1
-        if signX != stepSign {stepSign=signX;stepSince=now}
-        if planted || signX==0 || now-stepSince<0.16 || now-poseAt>0.18 || g.state != .live {
-            g.bodyInput = .zero
-        } else {g.bodyInput=mix(g.bodyInput,move,0.17)}
+        // Map a held displacement to one bounded step, never a running command.
+        let fresh = !planted && now-poseAt<0.16 && g.state == .live
+        let move=fresh ? Self.movement(p,base).x:0
+        let signX:Float=move==0 ? 0:move>0 ? 1:-1
+        if signX != stepSign {
+            stepSign=signX;stepSince=now;stepOrigin=g.players[0].pos.x
+        }
+        g.bodyInput = .zero
+        if signX != 0,now-stepSince>=0.20,let start=stepOrigin {
+            let left=abs(move)*2.7-(g.players[0].pos.x-start)*signX
+            g.bodyInput.x=signX*limit((left-0.04)*2)
+        }
         if g.state == .ready {
             if readyAt==nil {readyAt=g.clock}
             let high = now-poseAt<0.18 && !p.profile && p.raised(!g.leftGrip)
@@ -184,15 +187,15 @@ final class Racket {
         // shoulder. Require both shoulders and a separate body landmark.
         let w=max(0.13,base.width)
         let l=(p.left.x-base.left.x)/w,r=(p.right.x-base.right.x)/w
-        guard l*r>0,abs(l-r)<0.38 else {return .zero}
+        guard l*r>0,abs(l-r)<0.23 else {return .zero}
         let sign:Float=l>0 ? 1:-1
         let distance=min(abs(l),abs(r))
         if let h=p.hips,let start=base.hips {
-            guard (h.x-start.x)*sign>w*0.105 else {return .zero}
+            guard (h.x-start.x)*sign>w*0.22 else {return .zero}
         } else if let n=p.nose,let start=base.nose {
-            guard (n.x-start.x)*sign>w*0.19 else {return .zero}
-        } else if distance<0.43 {return .zero}
-        return V(sign*limit((distance-0.23)*2.6),0,0)
+            guard (n.x-start.x)*sign>w*0.32 else {return .zero}
+        } else {return .zero}
+        return V(sign*limit((distance-0.34)*3.5),0,0)
     }
     func updateWrist(_ rate:V,_ down:V,_ gap:Double) {
         let t=Float(min(0.06,max(0.008,gap)))

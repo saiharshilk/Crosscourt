@@ -79,7 +79,7 @@ final class Match {
     func start() {
         if mode == .practice {
             send(1,ball,V(feedX,0,feedZ),.drive,0,0)
-        } else {state = .toss; timer=2}
+        } else {state = .toss; timer=racketMode && serving==0 ? 0.95:2}
     }
     static let shots:[Int:Stroke]=[49:.drive,38:.top,40:.slice,37:.lob,4:.drop]
     func press(_ k:Int) {
@@ -351,7 +351,7 @@ final class Match {
         }
     }
     func humanMove(_ c:Contact?) {
-        if racketMode && lockFeet {players[0].velocity = .zero;players[0].stride=0;return}
+        if racketMode && (lockFeet || bodyInput.x==0) {players[0].velocity = .zero;players[0].stride=0;return}
         var dir=racketMode ? bodyInput:V(axis(2,0),0,axis(1,13))
         dir/=max(1,simd_length(dir))
         let pos=players[0].pos
@@ -359,7 +359,7 @@ final class Match {
         var speed:Float=racketMode ? abs(dir.x)*4.3:6.1
         if let c=c,remaining>0 {
             let near=simd_distance(c.body,pos)<(racketMode ? 0.64:1.32)
-            if near && queued != nil && (dir.z==0 || remaining<0.35) {
+            if near && (!racketMode || (c.body.x-pos.x)*dir.x>0) && queued != nil && (dir.z==0 || remaining<0.35) {
                 target=c.body;speed=racketMode ? 2.2:4.9
             }
         }

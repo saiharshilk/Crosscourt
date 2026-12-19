@@ -167,6 +167,12 @@ final class Venue {
                 // Preserve the authored hand at impact. During setup the
                 // screen controls the entire racket, including its shaft.
                 let free=g.state == .ready ? Float(1):1-ease(a.weight)
+                if free>0 && r.fittedHand != nil {
+                    let live=r.mirrorPose()
+                    for joint in [Joint.RElbow,.RHand] {
+                        pose[joint]=mix(pose[joint],live[joint],free)
+                    }
+                }
                 let old=direction(pose[.racketTip]-pose[.RHand])
                 let shaft=direction(mix(old,r.screen.shaft,free))
                 if simd_length(shaft)>0.9 {
@@ -194,10 +200,11 @@ final class Venue {
         air.animate(g,scene:scene,lens:camera.camera!,dt:delta)
         let p=g.players[0].pos
         let zoom=g.close ? Float(1):0
-        let target=V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
+        let chase=g.racketMode && g.close
+        let target=chase ? V(p.x,3.55,p.z+6.3):V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
         follow=follow == .zero ? target:mix(follow,target,delta>0.5 ? 1:1-exp(-4.5*delta))
         camera.simdPosition=follow
-        camera.eulerAngles=SCNVector3(-0.282+zoom*0.008,follow.x*0.017,0)
+        camera.eulerAngles=SCNVector3(-0.282+zoom*0.008,follow.x*(chase ? 0.032:0.017),0)
         camera.camera!.fieldOfView=CGFloat(20.7+zoom*24)
         ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
         for (i,n) in crowd.enumerated() {n.simdPosition.y=0.006*sin(g.clock*(1.6+Float(i%4)*0.17)+Float(i)*3)}

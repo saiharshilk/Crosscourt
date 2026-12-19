@@ -61,7 +61,7 @@ extension HUD {
             text("L   "+(g.leftGrip ? "Left":"Right")+" hand     T   Toss · "+r.tossName+"     R   Recalibrate",a+231,b+99,13,mint,.medium,0.5)
             text("Esc   Menu        V   Disconnect        Space   Resume",a+231,b+134,13,mint,.medium,0.5)
         } else if g.state == .ready {
-            let prompt=r.toss==1 ? "Raise your free hand":r.toss==2 ? "Starting automatically":"Tap phone to start"
+            let prompt=r.toss==1 ? "Raise your free hand":r.toss==2 ? "Starting automatically":g.serving==0 && g.mode != .practice ? "Tap phone to toss":"Tap phone to start"
             rect(w/2-135,h-79,270,46,ink,8)
             text(prompt,w/2,h-56,16,accent,.bold,0.5)
         } else if g.wantsInput && g.state == .toss {
