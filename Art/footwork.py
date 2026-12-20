@@ -1,0 +1,69 @@
+"""Extract lower-body curves from the Caldas tennis BVH captures. Run from Source."""
+import json, subprocess
+from pathlib import Path
+import numpy as np
+
+REV='9af88bb4df4e78b22127719744fdca993ced2733'
+def load(name):
+    url=f'https://raw.githubusercontent.com/jdpulgarin/Tennis-MoCap/{REV}/data/{name}.bvh'
+    raw=subprocess.check_output(['curl','-fsSL','--retry','2',url]).decode()
+    hierarchy,frames=raw.split('MOTION')
+    assert 'Frame Time:    0.010000' in frames
+    rows=np.fromstring(frames.split('0.010000',1)[1],sep=' ').reshape(-1,57)
+    loc,rot={},{}
+    stack=[]
+    index=3
+    for line in hierarchy.splitlines():
+        words=line.split()
+        if not words:continue
+        if words[0] in ('ROOT','JOINT','End'):joint=words[1]
+        if words[0]=='{':stack.append(joint)
+        if words[0]=='}':stack.pop()
+        if words[0]=='OFFSET':offset=np.array(words[1:],float)
+        if words[0]!='CHANNELS':continue
+        assert words[-3:]==['Zrotation','Xrotation','Yrotation']
+        parent=stack[-2] if len(stack)>1 else None
+        loc[joint]=rows[:,:3] if parent is None else loc[parent]+rot[parent]@offset
+        mat=np.eye(3)
+        for a,b in [(0,1),(1,2),(2,0)]:
+            theta=np.radians(rows[:,index]);index+=1
+            r=np.tile(np.eye(3),(len(rows),1,1))
+            r[:,a,a]=r[:,b,b]=np.cos(theta)
+            r[:,a,b]=-np.sin(theta);r[:,b,a]=np.sin(theta)
+            mat=mat@r
+        rot[joint]=mat if parent is None else rot[parent]@mat
+    return {k:v*.01 for k,v in loc.items()}
+
+def smooth(x):
+    return np.stack([np.convolve(np.pad(v,4,mode='edge'),np.array([1,2,3,4,5,4,3,2,1])/25,'valid') for v in x.T],axis=1)
+
+def strokes(name):
+    pose=load(name)
+    hands=smooth(pose['RightWrist'])
+    speed=np.linalg.norm(np.gradient(hands,axis=0),axis=1)*100
+    peaks=[]
+    for i in np.argsort(-speed):
+        if 90<i<len(speed)-90 and all(abs(i-j)>135 for j in peaks) and speed[i]>3:
+            peaks.append(int(i))
+    # Peak wrist velocity approximates contact. Align repetitions before
+    # taking the median to suppress marker glitches and individual outliers.
+    left,right=[smooth(pose[side+'Ankle']) for side in ('Left','Right')]
+    hip=smooth(pose['Hips'])
+    lateral=(pose['RightHip']-pose['LeftHip']).mean(axis=0)
+    lateral[1]=0
+    lateral/=np.linalg.norm(lateral)
+    support=(left+right)*.5
+    curves=[hip[:,1],(hip-support)@lateral]
+    for leg,ankle in [('Left',left),('Right',right)]:
+        thigh=pose[leg+'Hip']-pose[leg+'Knee']
+        shin=pose[leg+'Ankle']-pose[leg+'Knee']
+        bend=-np.sum(thigh*shin,axis=1)/(np.linalg.norm(thigh,axis=1)*np.linalg.norm(shin,axis=1))
+        curves.extend([ankle[:,1]-np.percentile(ankle[:,1],4),np.arccos(bend.clip(-1,1))])
+    keys=np.stack(curves,axis=1)
+    median=smooth(np.median([keys[i-80:i+81] for i in peaks],axis=0))
+    print(name,len(peaks),'strokes',median.min(0).round(3),median.max(0).round(3))
+    return median.round(5).tolist()
+
+if __name__=='__main__':
+    data=[strokes('adorozco_Derecha'),strokes('adorozco_Reves_14seg')]
+    Path('Assets/footwork.json').write_text(json.dumps(data,separators=(',',':')))

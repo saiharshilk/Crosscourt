@@ -23,8 +23,8 @@ func capture(_ folder:String) {
     let r=SCNRenderer(device:nil,options:nil)
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
-        let stream=name=="StrokeVideo"
-        venue.draw(game,stream ? 1/30:name.hasPrefix("play") ? 1/60:1,hud.racket)
+        let stream=name=="StrokeVideo" || name=="RallyVideo"
+        venue.draw(game,name=="RallyVideo" ? 1/60:stream ? 1/30:name.hasPrefix("play") ? 1/60:1,hud.racket)
         if name.hasPrefix("Stroke") {
             let target=game.players[0].pos+V(0,1.22,0)
             venue.camera.simdPosition=target+V(2.8,0.39,4.3)
@@ -57,6 +57,23 @@ func capture(_ folder:String) {
         else {try! png.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))}
     }
     // Pipe original game renders to a video encoder without storing frames.
+    if CommandLine.arguments.contains("--rally-video") {
+        game.racketMode=true;game.close=true
+        for x:Float in [-3.25,3.25] {
+            game.reset(.practice);game.feedX=x;game.feedZ=8.9
+            venue.draw(game,1);game.start()
+            for _ in 0..<132 {
+                autoreleasepool {
+                    if game.wantsInput && game.remaining<0.15 && game.release==nil {
+                        game.swing(.top,.zero,0,x>0,0)
+                    }
+                    for _ in 0..<4 {game.step()}
+                    snap("RallyVideo",false,960,540)
+                }
+            }
+        }
+        return
+    }
     if CommandLine.arguments.contains("--stroke-video") {
         game.reset(.practice)
         for clip in [2,3,6] {
@@ -387,7 +404,7 @@ class Delegate:NSObject,NSApplicationDelegate,SCNSceneRendererDelegate {
         while accumulator>=Double(dt) {game.step();accumulator-=Double(dt)}
 
         SCNTransaction.begin();SCNTransaction.animationDuration=0;SCNTransaction.disableActions=true
-        venue.draw(game,Float(delta),hud.racket)
+        venue.draw(game,Float(delta),hud.racket,Float(accumulator)/dt)
         SCNTransaction.commit()
         audio?.listen(game,venue.air.state.z,!idle)
         hud.refresh()

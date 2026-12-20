@@ -97,3 +97,25 @@ let prepared=moving.pose(m,0)
 let planted=Athlete(clip:2,time: -0.46,weight:1).pose(m,0)
 precondition(prepared[.LAnkle].y>0.18 && simd_distance(prepared.sweet,planted.sweet)<0.001)
 print("Layered footwork and six contact keys passed on both court ends")
+
+// Verify the shipped capture really changes the legs without changing
+// the authored sweet spot at impact, independently of the runtime sampler.
+let source=try! JSONDecoder().decode(Motion.Pack.self,from:Data(contentsOf:URL(fileURLWithPath:"Assets/motions.json")))
+for k in 2...4 {
+    let track=source.motions[source.motions.keys.sorted()[k-1]]!
+    var lift:Float=0
+    for frame in track.frames {
+        let pose=m.sample(k,frame.t)
+        for foot:Joint in [.LAnkle,.RAnkle] {
+            lift=max(lift,abs(pose[foot].y-frame.joints[String(describing:foot)]![2]))
+        }
+        if abs(frame.t)<0.0001 {
+            for j:Joint in [.RHand,.racketTip,.racketThroat] {
+                let a=frame.joints[String(describing:j)]!
+                precondition(simd_distance(pose[j],V(a[0],a[2],-a[1]))<0.001)
+            }
+        }
+    }
+    precondition(lift>0.01 && lift<0.13)
+}
+print("Capture retargeting changed ankle paths and preserved authored impact positions")

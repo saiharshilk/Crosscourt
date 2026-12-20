@@ -26,15 +26,55 @@ struct Motion {
     var poses=[[Pose]](), starts=[Float]()
     init(_ url:URL) {
         let data=try! JSONDecoder().decode(Pack.self,from:Data(contentsOf:url))
+        let captureURL=url.deletingLastPathComponent().appendingPathComponent("footwork.json")
+        let curves=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:captureURL))
         for key in data.motions.keys.sorted() {
             let frames=data.motions[key]!.frames
             starts.append(frames.first!.t)
+            let track=poses.count+1
             poses.append(frames.map{ frame in
-                Pose(joints:Joint.allCases.map{ j in
+                var p=Pose(joints:Joint.allCases.map{ j in
                     let v=frame.joints[String(describing:j)]!
                     return V(v[0],v[2],-v[1])
                 })
+                if (2...4).contains(track) {
+                    Self.retarget(&p,frame.t,curves[track==2 ? 0:1])
+                }
+                return p
             })
+        }
+    }
+    // Resample the 100 Hz capture once at load. Retain the authored reach
+    // and horizontal foot targets so the same grip still meets the ball.
+    static func retarget(_ p:inout Pose,_ t:Float,_ samples:[[Float]]) {
+        let fade=ease((t+0.8)/0.18)*ease((0.8-t)/0.22)
+        guard fade>0 else {return}
+        let x=limit(t*100+80,0,160),i=min(159,Int(x))
+        func curve(_ n:Int)->Float {
+            let a=samples[i][n]
+            return a+(samples[i+1][n]-a)*(x-Float(i))
+        }
+        let pressure=limit(curve(1),-0.13,0.13)
+        let height=limit(0.88+(curve(0)-0.79)*0.73,0.74,0.96)
+        let centre=(p[.LAnkle].x+p[.RAnkle].x)*0.5
+        let shift=V(limit(centre+pressure-p[.pelvis].x,-0.10,0.10),height-p[.pelvis].y,0)*fade*0.55
+        for j:Joint in [.pelvis,.LHip,.RHip] {p[j]+=shift}
+        let upper=shift*ease(abs(t)/0.22)*0.66
+        for j:Joint in [.neck,.head,.LShoulder,.RShoulder,.LElbow,.RElbow,.LHand,.RHand,.racketTip,.racketThroat] {
+            p[j]+=upper
+        }
+        for (hip,knee,ankle,toe,k) in [(Joint.LHip,Joint.LKnee,Joint.LAnkle,Joint.LToe,2),(.RHip,.RKnee,.RAnkle,.RToe,4)] {
+            let lift=limit(curve(k)-0.012,0,0.105)
+            let dy=(0.09+lift-p[ankle].y)*fade*0.64
+            p[ankle].y+=dy
+            p[toe].y=max(0.018,p[toe].y+dy*0.48)
+            let axis=simd_normalize(p[ankle]-p[hip])
+            let mid=(p[hip]+p[ankle])*0.5
+            let old=p[knee]-mid
+            let pole=old-axis*simd_dot(old,axis)
+            let bend=0.43*sin(curve(k+1)*0.5)
+            let goal=mid+pole*(bend/max(0.025,simd_length(pole)))
+            p[knee]=mix(p[knee],goal,0.52*fade)
         }
     }
     func sample(_ k:Int,_ t:Float)->Pose {
@@ -84,7 +124,8 @@ struct Athlete {
         if abs(split)<0.34 {p.blend(m.sample(1,split),ease((0.34-abs(split))/0.15))}
         // The unit turn starts on the run. Give the legs to the stroke
         // only when planting, then free them as recovery begins.
-        let plant=ease((time+0.23)/0.19)*(1-ease((time-0.11)/0.27))
+        let plantStart:Float=clip==2 ? 0.38:0.43
+        let plant=ease((time+plantStart)/(plantStart-0.09))*(1-ease((time-0.10)/0.28))
         let travelLayer=clip==6 ? Float(0):stride*(1-plant)
         let run=stride*(1-weight*plant)
         let cycle=phase*2*Float.pi
@@ -177,10 +218,10 @@ struct Athlete {
                     a[elbow]=mix(a[elbow],solve,w*limit(simd_length(offset)*2))
                 }
             }
-            if (2...5).contains(clip) {
+            if clip==5 {
                 // Load the hitting side before contact, then let the
                 // trailing shoe pivot and lift on the recovery step.
-                let side:Float=clip==2 ? 1:-1
+                let side:Float = -1
                 let load=ease((time+0.58)/0.28)*ease(-time/0.30)
                 let drive=ease(time/0.19)*ease((0.57-time)/0.38)
                 let shift=V(side*(0.032*load-0.026*drive),-0.028*load,-0.027*drive)

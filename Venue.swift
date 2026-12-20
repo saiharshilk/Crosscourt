@@ -9,6 +9,7 @@ final class Venue {
     var athletes=[Player](), footShadows=[Node](), shadows=[Node](), crowd=[Node]()
     let navy=0x143228, teal=0x27583f, white=0xeff7fd
     var follow=V.zero
+    let blur=Node()
     init() {
         let root=scene.rootNode
         scene.background.contents=color(0x07152b)
@@ -21,6 +22,12 @@ final class Venue {
             shadows.append(root.plane(.zero,1.31,0.68,sm,true))
             for _ in 0...1 {footShadows.append(root.plane(.zero,0.41,0.49,sm,true))}
         }
+        // A short translucent exposure aligned with the physical flight.
+        let streak=SCNSphere(radius:1);streak.segmentCount=10
+        let felt=SCNMaterial();felt.lightingModel = .constant
+        felt.diffuse.contents=color(0xedff61);felt.writesToDepthBuffer=false
+        streak.firstMaterial=felt;blur.geometry=streak;blur.castsShadow=false
+        root.addChildNode(blur)
         shadow.plane(.zero,0.38,0.29,sm,true)
         let g=SCNSphere(radius:CGFloat(radius));g.segmentCount=24
         let yellow=mat(0xe3ff28);yellow.emission.contents=color(0xaac200)
@@ -206,8 +213,9 @@ final class Venue {
         }
         stand.addChildNode(n.flattenedClone())
     }
-    func draw(_ g:Match,_ delta:Float,_ r:Racket?=nil) {
+    func draw(_ g:Match,_ delta:Float,_ r:Racket?=nil,_ phase:Float=0) {
         pavilion.update(g)
+        blur.isHidden=true
         ball.isHidden=false;shadow.isHidden=false
         if let r=r,r.mirror {
             air.animate(g,scene:scene,lens:camera.camera!,dt:delta)
@@ -251,20 +259,40 @@ final class Venue {
         }
         machine.isHidden=g.mode != .practice
         net.simdPosition.z=sin(g.netShake*56)*g.netShake*0.19
-        ball.simdPosition=g.ball
-        shadow.simdPosition=V(g.ball.x,0.012,g.ball.z)
+        var visible=g.ball
+        if !g.paused,g.state == .live,let flight=g.flight,g.tick<flight.end {
+            visible=mix(g.ball,flight.samples[g.tick+1],limit(phase))
+            if g.tick>0 && g.tick != flight.first && g.tick != flight.cord {
+                let travel=g.ball-flight.samples[g.tick-1]
+                let d=simd_length(travel)
+                if d>0.035 {
+                    blur.isHidden=false
+                    blur.simdOrientation=simd_quatf(from:up,to:travel/d)
+                    blur.simdPosition=visible-travel*0.64
+                    blur.opacity=CGFloat(0.23*limit((d-0.035)*16))
+                    blur.simdScale=V(0.03,d*0.83,0.03)
+                }
+            }
+        }
+        ball.simdPosition=visible
+        shadow.simdPosition=V(visible.x,0.012,visible.z)
+        shadow.opacity=CGFloat(0.94-0.52*limit(visible.y/2.5))
         marker.isHidden=g.bounce==nil || g.receiver != 0
         if let b=g.bounce {marker.simdPosition=V(b.x,0.021,b.z)}
         air.animate(g,scene:scene,lens:camera.camera!,dt:delta)
         let p=g.players[0].pos
         let zoom=g.close ? Float(1):0
         let chase=g.racketMode && g.close
-        let target=chase ? V(p.x,3.55,p.z+6.3):V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
-        follow=follow == .zero ? target:mix(follow,target,delta>0.5 ? 1:1-exp(-4.5*delta))
+        let target=chase ? V(p.x*0.76,2.98,p.z+5.85):V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
+        follow=follow == .zero ? target:mix(follow,target,delta>0.5 ? 1:1-exp(-(chase ? 3.65:4.5)*delta))
         camera.simdPosition=follow
-        camera.eulerAngles=SCNVector3(-0.282+zoom*0.008,follow.x*(chase ? 0.032:0.017),0)
+        camera.eulerAngles=SCNVector3(chase ? -0.204:-0.282+zoom*0.008,follow.x*(chase ? 0.032:0.017),0)
         camera.camera!.fieldOfView=CGFloat(20.7+zoom*24)
         ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
+        if !blur.isHidden {
+            let r=radius*ball.simdScale.x*0.79
+            blur.simdScale=V(r,blur.simdScale.y,r)
+        }
         for (i,n) in crowd.enumerated() {n.simdPosition.y=0.006*sin(g.clock*(1.6+Float(i%4)*0.17)+Float(i)*3)}
     }
 }

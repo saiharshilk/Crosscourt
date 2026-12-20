@@ -28,3 +28,13 @@ The preview uses half-speed poses and illustrative ball paths. Generate it with 
 ```sh
 ../Crosscourt.app/Contents/MacOS/Crosscourt --capture . --stroke-video | ffmpeg -f image2pipe -framerate 30 -vcodec png -i - -c:v libx264 -crf 17 -preset veryfast -pix_fmt yuv420p -movflags +faststart ../StrokeReview.mp4
 ```
+
+## Captured groundstroke footwork
+
+Run `python3 Art/footwork.py` from Source with NumPy and curl to regenerate the curves. The app reads the bundled result offline. See [attribution and license](../Assets/Footwork-LICENSE.txt).
+
+The extractor uses two 100 Hz OptiTrack sequences from one participant, 11 right-wrist speed peaks for the forehand and six for the backhand. A peak estimates contact and has no direct racket or ball measurement. The median across each set gives 1.6 seconds of lower-body motion. The one- and two-handed backhand tracks share one lower-body profile. Horizontal placement, locomotion, upper-body swing and scoring remain game-driven. The transitions start blending into the planted stance 380 ms before a forehand or 430 ms before a backhand.
+
+Visual review of Takuya Komura's [baseline sequence](https://www.youtube.com/shorts/kEQPTF2zJjs), [compact preparation](https://www.youtube.com/shorts/qsF7OhFaMc0), and [crosscourt forehand](https://www.youtube.com/shorts/63vzFiPkzhw) informed the lower chase camera, visible shoe lift and brief exposure on the moving ball. No footage or likeness is included.
+
+The `--rally-video` capture option streams two 60 fps game sequences as PNG frames to stdout. It uses scripted swing input and the live physics, camera and automatic movement paths.
