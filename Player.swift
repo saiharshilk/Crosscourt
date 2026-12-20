@@ -41,9 +41,13 @@ final class Player {
             blendStart=previous;change=1
         }
         if let start=blendStart,change>0 {
-            p.blend(start,change*ease(-a.time/0.11))
+            p.blend(start,ease(change)*ease(-a.time/0.11))
             change=max(0,change-dt*9)
         }
+        // Preserve the racket as one rigid object through pose crossfades.
+        let shaft=direction(p[.racketTip]-p[.RHand])
+        p[.racketThroat]=p[.RHand]+shaft*0.33
+        p[.racketTip]=p[.RHand]+shaft*0.64
         previous=p;priorClip=a.clip;priorTime=a.time
         // Pin a planted ankle in court space. Release the constraint at
         // toe-off or when the next purposeful adjustment step begins.

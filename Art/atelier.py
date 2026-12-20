@@ -8,6 +8,7 @@ from collections import defaultdict
 from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(41)
+players_only="--players-only" in sys.argv
 assets=art.parent/'Assets'
 def unit(x):return x/max(1e-7,np.linalg.norm(x))
 def label(name):
@@ -120,6 +121,17 @@ def build(other):
    if .225<y<.24:col=0xb8bfb3
    ids[i]=vert(v[i],weights[i],col,0,shade)
   fs.append([ids[i] for i in face])
+ # Competition accessories share the player skin, including edge piping.
+ # Align the wrap to the forearm so it moves with the wrist even in pronation.
+ for s in ('R','L'):
+  if s=='L' and not other:continue
+  root=j['wrist.'+s]
+  axis=unit(j['lowerarm01.'+s]-root)
+  u=unit(np.cross(axis,[0,0,1]));b=np.cross(axis,u)
+  def loop(t,r):
+   return [root+t*axis+r*(u*cos(a)+b*sin(a)) for a in np.arange(20)*pi/10]
+  for lo,hi,col in [(0,.009,trim),(.009,.018,0xf5f2e6),(.018,.022,trim),(.022,.077,0xf5f2e6),(.077,.082,trim)]:
+   sweep([loop(t,.037+.103*t+.0007*sin(t*245)) for t in np.linspace(lo,hi,4)],'Forearm.'+s,col)
  # Hair follows the skull mesh, thickening toward the crown.
  cap={}
  for f in faces['body']:
@@ -128,8 +140,22 @@ def build(other):
   for i in f:
    if i not in cap:
     p=v[i];direction=unit(p-[0,1.748,-.055])
-    cap[i]=vert(p+direction*(.007+.012*max(0,direction[1])+random.random()*.0017),'Head',hair,0,random.uniform(.76,1.24))
+    crown=max(0,direction[1])
+    volume=(.011 if other else .027)*crown**2
+    lift=np.array([-.011,0,.013])*crown**2
+    cap[i]=vert(p+lift+direction*(.007+volume+random.random()*.003),'Head',hair,0,random.uniform(.76,1.24))
   fs.append([cap[i] for i in f])
+ # Swept locks with tapered tips catch light along the silhouette.
+ for _ in range(155 if other else 225):
+  pos=np.array(vs[random.choice(list(cap.values()))])
+  n=unit(pos-[0,1.745,-.056])
+  if n[1]<.40:continue
+  side=unit(np.cross(n,[-.55,.12,1]))
+  flow=unit(np.cross(side,n))
+  length=random.uniform(.013,.023) if other else random.uniform(.024,.048)
+  col=random.choice([hair,0x211517 if other else 0x523121,0x2b1915])
+  sweep([[pos+t*length*flow+n*(rise+.004*sin(a))+w*side*cos(a) for a in np.arange(5)*2*pi/5]
+          for t,w,rise in [(0,.009,-.005),(.48,.009,.007),(1,.0008,.003)]],'Head',col)
  for _ in range(760):
   pos=np.array(vs[random.choice(list(cap.values()))])
   n=unit(pos-[0,1.745,-.056])
@@ -138,6 +164,11 @@ def build(other):
   start=pos-n*.002; end=pos+n*random.uniform(.0007,.003)+slope*.012
   col=random.choice([hair,0x241815 if other else 0x4c3121,0x251915])
   fs.append([vert(a,'Head',col) for a in [start-cross*.003,start+cross*.003,end]])
+ # Fitted terry band dips below the occiput. The front clears the brows.
+ def band(d,r):
+  return [((.089+r)*cos(a),1.761-.019*sin(a)+d+.002*cos(a*3),-.059+(.120+r)*sin(a)) for a in np.arange(56)*pi/28]
+ for a,b,c in [(-.002,.003,trim),(.003,.009,0xfbfaf4),(.009,.012,trim),(.012,.041,0xfaf8ed if not other else trim),(.041,.044,trim)]:
+  sweep([band(a,.002),band((a+b)*.5,.003),band(b,.002)],'Head',c)
  for s,sign in [('L',-1),('R',1)]:
   eye=j['eye.'+s]
   rows=[]
@@ -157,12 +188,16 @@ def build(other):
    mask=(abs(v[:13380,0]-x)<.009)&(abs(v[:13380,1]-y)<.008)
    z=v[:13380,2][mask].min()-.001
    cord([x,y,z],[x+.005*sign,y+.001*cos(i*.33),z+.001],.0027,'Head',hair)
+  # A layered tongue and heel cup give the shoe a readable rear profile.
   # Shaped court shoe, outsole, vamp, heel counter, lacing and sock cuff.
   foot='Foot.'+s;cx,cy,cz=j['foot.'+s]
   def shoe(x,y,z):return [cx+sign*(x-.10*z),y,cz+z]
   sections=[(-.207,.005,.038),(-.196,.043,.054),(-.16,.059,.066),(-.113,.058,.072),(-.073,.051,.105),(-.033,.047,.125),(.018,.048,.123),(.057,.041,.107),(.07,.022,.085),(.073,.004,.06)]
   for bottom,top,c in [(0,.011,0x29312a),(.011,.032,0xe6e5da),(.032,None,0xf7f6f2)]:
    sweep([[shoe(w*cos(a),bottom+((top or h)-bottom)*(.5+.5*sin(a)),z) for a in np.linspace(0,2*pi,16,endpoint=False)] for z,w,h in sections],foot,c)
+  for h,c in [(.046,trim),(.052,0xd2b47e)]:
+   sweep([[shoe(.046*cos(a),y,.014+.058*sin(a)) for a in np.linspace(0,pi,14)] for y in (h,h+.006)],foot,c)
+  sweep([[shoe(.019*cos(a),h,.060+.009*sin(a)) for a in np.arange(10)*pi/5] for h in (.077,.125)],foot,trim)
   for k in range(6):
    z=-.124+k*.013;y=.073+k*.008
    cord(shoe(-.027,y,z),shoe(.027,y+.004,z+.007),.0026,foot,0xe6e4d9)
@@ -190,15 +225,18 @@ def build(other):
       dir=unit(np.array([x-side*.228 if arm else x,.05 if y>1.52 else 0,z+.023]))
       angle=math.atan2(z+.02,x)
       wrinkle=.004*sin(angle*11+y*11)+.003*sin(66*y+12*x+sin(27*x))*math.exp(-((y-1.095)/.145)**2)
-      extra=.009+.018*max(0,min(1,(1.35-y)*4))+wrinkle
-      if arm:extra=.012
+      extra=.008+.012*max(0,min(1,(1.35-y)*4))+wrinkle
+      if arm:extra=.011
+      elif y<1.32:
+       extra+=.005*sin(y*71-abs(x)*31+sin(z*28))*math.exp(-((y-1.08)/.12)**2)
       if not arm:
        extra+=.0035*sin(81*y+14*abs(x)+1.5*sin(x*35))*math.exp(-((y-1.14)/.17)**2)
       q=p+dir*extra
       if y<1.23 and abs(x)<.22:q[0]*=1.015
       if y<1.07:q[1]+=.007*cos(23*x+17*z)
       col=fabric
-      if other and y>1.465 and abs(x)>.1:col=0xb6bfc5
+      if y>1.465 and abs(x)>.1:col=0xb6bfc5 if other else 0xd0dcd6
+      if arm and sleeve(p)>-.022:col=trim
      else:
       direction=unit(np.array([x-side*.107 if y<.94 else x,0,z+.026]))
       q=p+direction*(.012+.003*sin(67*x-10*y)+.009*max(0,min(1,(.89-y)*8)))
@@ -276,6 +314,7 @@ def build(other):
    out.write(np.array([t.vertices[:] for t in me.loop_triangles],dtype='<u4').tobytes())
    print(title,suffix,len(me.vertices),len(me.loop_triangles))
  export(mesh,'')
+ if players_only:obj.select_set(False);return
  mod.show_viewport=False
  dec=obj.modifiers.new('LOD','DECIMATE')
  for ratio,suffix in [(.16,'Staff'),(.033,'Seats')]:
@@ -304,6 +343,6 @@ def bake():
   im.filepath_raw=str(assets/(name+'.png'))
   im.file_format='PNG';im.save()
  store('Cotton',val[:,:,None])
-bake()
+if not players_only:bake()
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(art/'Players.blend'),compress=True)

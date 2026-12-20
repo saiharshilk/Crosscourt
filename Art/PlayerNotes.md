@@ -1,0 +1,30 @@
+# Player art and movement
+
+Rowan and Vale use the existing MakeHuman base with custom kit, hair, hands and court shoes built in Blender. [Forehand extension](https://www.vhv.rs/viewpic/iRiimRb_roger-federer-png-transparent-png/), [balance arm and wrist wrap](https://png.klev.club/11141-bolshoj-tennis.html) and [rear foot lift and kit contrast](https://pngpix.com/tennis-png) were visual references only. No photos are packed into the models.
+
+From Source, rebuild just the athletes with
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P Art/atelier.py -- --players-only
+./build.sh
+```
+
+The Blender file contains both skinned meshes and rest armatures. Crosscourt samples its existing 60 Hz tracks in Motion.swift and drives SceneKit bones in Human.swift. Accessories share the same draw and four-weight skinning path. The player-only build leaves spectator geometry and knit maps unchanged.
+
+## Implementation references
+
+- [UniRig skinning](https://github.com/VAST-AI-Research/UniRig/blob/HEAD/src/model/unirig_skin.py) and [Bevy joint buffers](https://github.com/bevyengine/bevy/blob/HEAD/crates/bevy_pbr/src/render/skin.rs) informed the rig review. Existing named bones already match the motion tracks, so new cloth and hair geometry reuse them.
+- [Bevy animation transitions](https://github.com/bevyengine/bevy/blob/HEAD/crates/bevy_animation/src/transition.rs) informed the fade between locomotion and planting. The hitting arm retains the authored contact pose while moving.
+- [HY-Motion motion processing](https://github.com/Tencent-Hunyuan/HY-Motion-1.0/blob/HEAD/hymotion/utils/motion_process.py) was reviewed for smoothing. Smoothing is confined to the transitions so the ball contact time stays fixed. No external network weights are loaded.
+
+Use the built executable with `--capture <existing-folder> --players` to inspect preparation, impact and recovery from a fixed angle. The captures sample poses independently. They do not measure frame pacing.
+
+## M3 offscreen measurements
+
+At 2560 × 1440 in sunny conditions, the previous Fidelity build took 12.60 ms median GPU time and 16.92 ms at the 95th percentile. The updated Fidelity build measured 14.58 and 18.55 ms. Performance mode measured 9.33 and 12.59 ms. These are single runs of the Metal benchmark without the window compositor, live tracking or HUD. Press Q to switch modes and I for the in-game FPS display.
+
+The preview uses half-speed poses and illustrative ball paths. Generate it with the following command from Source.
+
+```sh
+../Crosscourt.app/Contents/MacOS/Crosscourt --capture . --stroke-video | ffmpeg -f image2pipe -framerate 30 -vcodec png -i - -c:v libx264 -crf 17 -preset veryfast -pix_fmt yuv420p -movflags +faststart ../StrokeReview.mp4
+```

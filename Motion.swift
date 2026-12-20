@@ -82,7 +82,11 @@ struct Athlete {
         let shift=sin(clock*3.9+Float(side))
         var p=m.sample(1,-0.45)
         if abs(split)<0.34 {p.blend(m.sample(1,split),ease((0.34-abs(split))/0.15))}
-        let run=stride*(1-ease((weight-0.35)*1.55))
+        // The unit turn starts on the run. Give the legs to the stroke
+        // only when planting, then free them as recovery begins.
+        let plant=ease((time+0.23)/0.19)*(1-ease((time-0.11)/0.27))
+        let travelLayer=clip==6 ? Float(0):stride*(1-plant)
+        let run=stride*(1-weight*plant)
         let cycle=phase*2*Float.pi
         if run>0.001 {
             let direction=heading
@@ -100,8 +104,11 @@ struct Athlete {
                 // Offset it in depth to leave room for the lead shoe.
                 foot.z -= 0.14*lift*abs(direction.x)
                 foot.x=sign*max(0.075,sign*foot.x)
+                // Roll the shoe through toe-off before driving the knee.
+                let roll=lift*max(0,-swing)
+                foot.y+=0.036*roll
                 p[a]=mix(p[a],foot,run)
-                p[toe]=mix(p[toe],foot+V(sign*0.035,-0.055-0.1*lift,-0.15)+direction*0.07,run)
+                p[toe]=mix(p[toe],foot+V(sign*0.035,-0.055-0.069*roll,-0.15)+direction*0.07,run)
                 p[k]=mix(p[k],V(foot.x*0.57+0.07*sign,0.49+lift*0.13,-0.16+foot.z*0.55),run)
             }
         }
@@ -170,7 +177,37 @@ struct Athlete {
                     a[elbow]=mix(a[elbow],solve,w*limit(simd_length(offset)*2))
                 }
             }
-            p.blend(a,weight)
+            if (2...5).contains(clip) {
+                // Load the hitting side before contact, then let the
+                // trailing shoe pivot and lift on the recovery step.
+                let side:Float=clip==2 ? 1:-1
+                let load=ease((time+0.58)/0.28)*ease(-time/0.30)
+                let drive=ease(time/0.19)*ease((0.57-time)/0.38)
+                let shift=V(side*(0.032*load-0.026*drive),-0.028*load,-0.027*drive)
+                for j in Joint.allCases {
+                    switch j {
+                    case .LAnkle,.LToe,.RAnkle,.RToe: break
+                    case .LKnee,.RKnee:a[j]+=shift*0.48
+                    default:a[j]+=shift
+                    }
+                }
+                let ankle:Joint=side>0 ? .RAnkle:.LAnkle
+                let toe:Joint=side>0 ? .RToe:.LToe
+                let pivot=simd_quatf(angle:side*0.34*drive,axis:V(0,1,0))
+                a[ankle]=a[toe]+pivot.act(a[ankle]-a[toe])
+                let step=ease((time-0.34)/0.17)*ease((0.75-time)/0.24)
+                a[ankle].y+=step*0.044;a[toe].y+=step*0.026
+            }
+            let moving=travelLayer*weight
+            if moving>0 {
+                for j:Joint in [.LAnkle,.LToe,.RAnkle,.RToe,.LKnee,.RKnee] {
+                    a[j]=mix(a[j],p[j],moving)
+                }
+                for j:Joint in [.pelvis,.LHip,.RHip] {
+                    a[j]=mix(a[j],p[j],moving*0.52)
+                }
+            }
+            p.blend(a,ease(weight))
         }
         return p
     }

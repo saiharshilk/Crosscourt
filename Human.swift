@@ -148,14 +148,18 @@ final class Human {
         let pelvis=p[.pelvis], axis=p[.neck]-pelvis
         let hips=frame(p[.RHip]-p[.LHip],mix(up,direction(axis),0.27))
         let chest=frame(p[.RShoulder]-p[.LShoulder],axis)
-        let neck=p[.neck]+direction(axis)*0.061
+        let neck=p[.neck]+direction(axis)*0.053
         let face=Q(angle:-turn,axis:up)*Q(angle:pitch,axis:right)
         for i in 0...4 {
             let t:[Float]=[0,0.18,0.39,0.66,1]
             transforms[i]=placement(mix(anchor[0],anchor[1],t[i]),mix(pelvis,neck,t[i]),simd_slerp(hips,chest,t[i]))
         }
-        transforms[5]=segment(anchor[1],anchor[2],neck,p[.head]-face.act(up*0.038),simd_slerp(chest,face,0.55))
-        transforms[6]=placement(anchor[2],p[.head]-face.act(up*0.038),face)
+        // Keep the head supported by the cervical chain during deep lunges.
+        let headBase=p[.head]-face.act(up*0.038)
+        let reach=simd_length(headBase-neck)
+        let head=neck+direction(headBase-neck)*limit(reach,0.082,0.142)
+        transforms[5]=segment(anchor[1],anchor[2],neck,head,simd_slerp(chest,face,0.55))
+        transforms[6]=placement(anchor[2],head,face)
         for s in 0...1 {
             let j=3+s*7,k=7+s*8
             let a=anchor,b=p.joints

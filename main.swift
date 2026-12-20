@@ -23,7 +23,14 @@ func capture(_ folder:String) {
     let r=SCNRenderer(device:nil,options:nil)
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
-        venue.draw(game,name.hasPrefix("play") ? 1/60:1,hud.racket)
+        let stream=name=="StrokeVideo"
+        venue.draw(game,stream ? 1/30:name.hasPrefix("play") ? 1/60:1,hud.racket)
+        if name.hasPrefix("Stroke") {
+            let target=game.players[0].pos+V(0,1.22,0)
+            venue.camera.simdPosition=target+V(2.8,0.39,4.3)
+            venue.camera.eulerAngles=SCNVector3(-0.076,atan2(2.8,4.3),0)
+            venue.camera.camera!.fieldOfView=34
+        }
         if name.hasPrefix("Player") {
             let a=venue.athletes[0]
             let angle:Float=name.hasSuffix("Front") ? .pi:name.hasSuffix("Side") ? 1.45:0
@@ -45,7 +52,45 @@ func capture(_ folder:String) {
             hud.paint(size)
         }
         NSGraphicsContext.restoreGraphicsState()
-        try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))
+        let png=bitmap.representation(using:.png,properties:[:])!
+        if stream {FileHandle.standardOutput.write(png)}
+        else {try! png.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))}
+    }
+    // Pipe original game renders to a video encoder without storing frames.
+    if CommandLine.arguments.contains("--stroke-video") {
+        game.reset(.practice)
+        for clip in [2,3,6] {
+            let impact=game.m.sample(clip,0).sweet
+            for frame in -54...42 {
+                autoreleasepool {
+                    let t=Float(frame)/60
+                    game.clock+=1/60
+                    game.players[0]=Athlete(pos:V(0,0,12.4),clip:clip,time:t,weight:1)
+                    let origin=game.players[0].pos
+                    if clip==6 && t<0 {
+                        let u=limit((t+0.95)/0.95)
+                        game.ball=origin+mix(game.m.sample(6,-0.95)[.LHand],impact,u)+V(0,4.43*u*(1-u),0)
+                    } else {
+                        game.ball=origin+impact+V(-impact.x*abs(t)*2,(t<0 ? 2:clip==6 ? -2:4)*t-4.9*t*t,-abs(t)*18)
+                    }
+                    snap("StrokeVideo",false,832,720)
+                }
+            }
+        }
+        return
+    }
+    if CommandLine.arguments.contains("--players") {
+        for view in ["Front","Back"] {snap("Player"+view,false,720,980)}
+        game.reset(.practice)
+        for clip in [2,3,6] {
+            for (i,t) in [Float(-0.38),0,0.28].enumerated() {
+                game.players[0]=Athlete(pos:V(0,0,12.4),clip:clip,time:t,weight:1)
+                let contact=game.m.sample(clip,0).sweet
+                game.ball=game.players[0].pos+contact+V(0,0,-abs(t)*16)
+                snap("Stroke-\(clip)-\(i)",false,480,480)
+            }
+        }
+        return
     }
     if CommandLine.arguments.contains("--mirror-demo") {
         let r=Racket(game);hud.racket=r;r.pause();r.paired=true

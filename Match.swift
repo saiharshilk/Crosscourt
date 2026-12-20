@@ -352,7 +352,12 @@ final class Match {
             // The unit turn starts on the read. A player who never swings
             // holds at the slot, then relaxes as the ball passes.
             let active = committed && dist<1.65
-            let swingTime = active ? t : min(t,-0.23)
+            var swingTime = active ? t : min(t,-0.23)
+            // Time-stretch the held slot over the remaining contact ticks.
+            // The regular step already advanced a.time by one tick.
+            if active && a.clip==c.track && a.time<t && t > -0.23 {
+                swingTime=(a.time-dt)*(remaining/(remaining+dt))
+            }
             players[i].clip=c.track;players[i].time=swingTime
             players[i].weight=min(1,a.weight+dt*6)
             let correction=grip(local(c.aim-a.pos,i),i)/a.size-m.sample(c.track,0).sweet

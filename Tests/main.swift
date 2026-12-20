@@ -81,3 +81,19 @@ for i in 1...5 {g.press(17);precondition(g.weather==i%5)}
 g.press(12);g.press(34)
 precondition(g.fast && g.showFPS && g.state == .ready)
 print("All motion tracks, mirrored footwork and settings passed")
+
+// Layered locomotion must not move the racket away from its authored
+// impact key, even during a sprint or on the mirrored side.
+for k in 2...7 {
+    let authored=m.sample(k,0)
+    for side in 0...1 {
+        let runner=Athlete(velocity:V(5,0,1),phase:0.27,stride:1,clip:k,time:0,weight:1)
+        let contact=runner.pose(m,0,side)
+        precondition(simd_distance(contact.sweet,authored.sweet)<0.002)
+    }
+}
+let moving=Athlete(velocity:V(5,0,0),phase:0.25,stride:1,clip:2,time: -0.46,weight:1)
+let prepared=moving.pose(m,0)
+let planted=Athlete(clip:2,time: -0.46,weight:1).pose(m,0)
+precondition(prepared[.LAnkle].y>0.18 && simd_distance(prepared.sweet,planted.sweet)<0.001)
+print("Layered footwork and six contact keys passed on both court ends")
