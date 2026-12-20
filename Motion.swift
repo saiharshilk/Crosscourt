@@ -7,13 +7,20 @@ enum Joint:Int, CaseIterable {
 struct Pose {
     var joints:[V]
     var faceOffset=V.zero
+    var markerWeight:Float=0
     subscript(j:Joint)->V {
         get { joints[j.rawValue] }
         set { joints[j.rawValue]=newValue }
     }
     var sweet:V { (self[.racketThroat]+self[.racketTip])*0.5 }
     mutating func blend(_ b:Pose,_ f:Float) {
-        faceOffset=mix(faceOffset,b.faceOffset,f)
+        let z=V(0,0,1)
+        var target=b.faceOffset
+        if (markerWeight>0 || b.markerWeight>0) && simd_dot(z+faceOffset,z+target)<0 {
+            target = -target-2*z
+        }
+        markerWeight+=(b.markerWeight-markerWeight)*f
+        faceOffset=mix(faceOffset,target,f)
         for j in Joint.allCases { self[j]=mix(self[j],b[j],f) }
     }
     // Rebuild a neutral spine after blending. Keep the hinge at the hips,
@@ -50,6 +57,8 @@ struct Motion {
         steps=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:url.deletingLastPathComponent().appendingPathComponent("steps.json")))
         let captureURL=url.deletingLastPathComponent().appendingPathComponent("footwork.json")
         let curves=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:captureURL))
+        let racketURL=url.deletingLastPathComponent().appendingPathComponent("racket.json")
+        let rackets=try! JSONDecoder().decode([String:[[Float]]].self,from:Data(contentsOf:racketURL))
         let armURL=url.deletingLastPathComponent().appendingPathComponent("arms.json")
         let arms=try! JSONDecoder().decode([String:[[Float]]].self,from:Data(contentsOf:armURL))
         for key in data.motions.keys.sorted() {
@@ -57,7 +66,7 @@ struct Motion {
             starts.append(frames.first!.t)
             let track=poses.count+1
             let capture=arms[String(track)]
-            poses.append(frames.enumerated().map{ index, frame in
+            var trackPoses=frames.enumerated().map{ index, frame in
                 var p=Pose(joints:Joint.allCases.map{ j in
                     let v=frame.joints[String(describing:j)]!
                     return V(v[0],v[2],-v[1])
@@ -69,7 +78,71 @@ struct Motion {
                     Self.arms(&p,track,frame.t,rows[index])
                 }
                 return p
-            })
+            }
+            if let rows=rackets[String(track)] {
+                Self.racket(&trackPoses,track,frames,rows)
+            }
+            poses.append(trackPoses)
+        }
+    }
+    // Fit the measured grip path to the rig while retaining the gameplay
+    // sweet spot. The string plane remains measured even on the impact frame.
+    static func racket(_ poses:inout [Pose],_ k:Int,_ frames:[Frame],_ rows:[[Float]]) {
+        let zero=frames.firstIndex{abs($0.t)<0.001}!
+        func v(_ i:Int,_ j:Int)->V {V(rows[i][j],rows[i][j+1],rows[i][j+2])}
+        let anchor=poses[zero]
+        let translation=anchor[.RHand]-anchor[.pelvis]-v(zero,0)
+        let axisCorrection=simd_normalize(anchor[.racketTip]-anchor[.RHand])-v(zero,3)
+        let front=V(0,0,1)
+        for i in poses.indices {
+            let w=rows[i][9]
+            if w==0 {continue}
+            var p=poses[i]
+            let pin=1-ease(abs(frames[i].t)/0.18)
+            let grip=p[.pelvis]+v(i,0)+translation*pin
+            let shift=(grip-p[.RHand])*(0.68*w)
+            p[.RHand]+=shift
+            p[.RElbow]+=shift*0.46
+            let base=simd_normalize(p[.racketTip]-poses[i][.RHand])
+            let measured=simd_normalize(v(i,3)+axisCorrection*pin)
+            let axis=simd_slerp(simd_quatf(ix:0,iy:0,iz:0,r:1),simd_quatf(from:base,to:measured),w).act(base)
+            if i != zero {
+                p[.racketThroat]=p[.RHand]+axis*0.33
+                p[.racketTip]=p[.RHand]+axis*0.64
+            }
+            if k==3 {
+                let delta=p[.RHand]+axis*0.1-p[.LHand]
+                p[.LHand]+=delta;p[.LElbow]+=delta*0.46
+            }
+            p.markerWeight=w
+            if w==1 {
+                let rotation=simd_quatf(from:simd_normalize(v(i,3)),to:axis)
+                p.faceOffset=rotation.act(simd_normalize(v(i,6)))-front
+            }
+            poses[i]=p
+        }
+        // Carry the measured string plane through each taper. Interpolating
+        // raw normals can flip the rim when the shaft points at the camera.
+        func shaft(_ i:Int)->V {simd_normalize(poses[i][.racketTip]-poses[i][.RHand])}
+        for step in [-1,1] {
+            var start=zero
+            while rows[start+step][9]==1 { start+=step }
+            var end=start
+            while rows[end][9]>0 { end+=step }
+            var normal=front+poses[start].faceOffset
+            for i in stride(from:start+step,through:end,by:step) {
+                normal=simd_quatf(from:shaft(i-step),to:shaft(i)).act(normal)
+                if i != end {poses[i].faceOffset=normal-front}
+            }
+            let goal=front+poses[end].faceOffset
+            var angle=atan2(simd_dot(shaft(end),simd_cross(normal,goal)),simd_dot(normal,goal))
+            // Both sides of the string bed represent the same plane.
+            if angle > .pi/2 {angle -= .pi}
+            if angle < -.pi/2 {angle += .pi}
+            for i in stride(from:start+step,to:end,by:step) {
+                let turn=simd_quatf(angle:angle*(1-rows[i][9]),axis:shaft(i))
+                poses[i].faceOffset=turn.act(front+poses[i].faceOffset)-front
+            }
         }
     }
     // Bake arm corrections once. At impact the existing collision and grip
@@ -312,6 +385,7 @@ struct Athlete {
                 let from=a[.RHand]-centre
                 let tilt=simd_quatf(angle:w*limit(offset.y*0.82,-0.76,0.76)*(from.x<0 ? 1:-1),axis:V(0,0,1))
                 let direction=simd_normalize(tilt.act(-from))
+                a.faceOffset=tilt.act(a.faceOffset)
                 a[.RHand]=centre-direction*0.485
                 a[.racketThroat]=centre-direction*0.155
                 a[.racketTip]=centre+direction*0.155

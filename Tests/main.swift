@@ -238,3 +238,28 @@ for k in [2,3,4,6] {
     let ready=Athlete().pose(m,game.clock)
     precondition(simd_distance(previous.sweet,ready.sweet)<0.001)
 }
+
+for k in [2,3,5,7] {
+    let front=V(0,0,1)
+    var last=V.zero, maxRoll:Float=0, maxShaft:Float=0, prior=V.zero
+    for n in -30...30 {
+        let p=m.sample(k,Float(n)/60)
+        let shaft=simd_normalize(p[.racketTip]-p[.RHand])
+        let normal=simd_normalize(simd_cross(shaft,simd_cross(front+p.faceOffset,shaft)))
+        precondition(normal.x.isFinite && abs(simd_dot(normal,shaft))<0.001)
+        if n == 0 {
+            precondition(p.markerWeight==1 && abs(normal.y)>0.04)
+            let key=source.motions[source.motions.keys.sorted()[k-1]]!.frames.first{abs($0.t)<0.001}!
+            let head=key.joints["racketTip"]!
+            precondition(simd_distance(p[.racketTip],V(head[0],head[2],-head[1]))<0.001)
+        }
+        if n==9 {precondition(p.markerWeight>0.99)}
+        if n > -30 {
+            maxRoll=max(maxRoll,acos(min(1,abs(simd_dot(normal,last)))))
+            maxShaft=max(maxShaft,acos(limit(simd_dot(shaft,prior),-1,1)))
+        }
+        last=normal;prior=shaft
+    }
+    print("Racket steps",k,maxRoll,maxShaft)
+    precondition(maxRoll<(k>=5 ? 0.35:0.72) && maxShaft<0.72)
+}

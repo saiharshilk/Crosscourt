@@ -29,3 +29,10 @@ Sources: adorozco_Derecha.bvh, adorozco_Reves_14seg.bvh, astrejos_Reves.bvh,
 adorozco_Servicio.bvh. Adaptations: forward kinematics, alignment by stroke,
 median filtering, shoulder-relative retargeting and virtual wrist-mounted
 racket axes. No independently tracked racket markers are present in these files.
+
+racket.json • 3DTennisDS
+The used tennis motion capture dataset was obtained from https://tennisdb.cs.pollub.pl at the Lublin University of Technology.
+Player 2, with ball: forehand s7, backhand s10, forehand volley s7,
+backhand volley s1. The seven Vicon racket markers were fitted to a rigid
+frame and resampled with grip positions relative to the pelvis.
+This separate data source has its own terms at https://tennisdb.cs.pollub.pl/.

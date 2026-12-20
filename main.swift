@@ -92,10 +92,11 @@ func capture(_ folder:String) {
         }
         return
     }
-    if CommandLine.arguments.contains("--arms-video") {
+    let racketVideo=CommandLine.arguments.contains("--racket-video")
+    if racketVideo || CommandLine.arguments.contains("--arms-video") {
         game.reset(.practice)
         let origin=V(0,0,12.4)
-        for clip in [2,3,4,6] {
+        for clip in (racketVideo ? [2,3,7,5]:[2,3,4,6]) {
             let impact=game.m.sample(clip,0).sweet
             game.state = .result;game.timer=3
             game.players[0]=Athlete(pos:origin,clip:clip,time:-1,weight:1)

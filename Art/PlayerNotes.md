@@ -64,3 +64,13 @@ From Source, run `python3 Art/arms.py` with NumPy and curl to regenerate Assets/
 Each frame stores six directions in game coordinates. The first four describe the upper arms and forearms. The last two describe a virtual racket calibrated to the impact shaft and string plane, rotated by the captured right wrist relative to the shoulders. Timing is estimated from wrist speed and serve extension. The recordings have no separate racket or ball markers. Impact is constrained to the original shot and phone face input takes priority. The game blends the arm paths at load, then releases the support hand and fades into the moving ready pose.
 
 Use --arms-video in the stroke-video command above for a half-speed review of all four strokes through one second after contact.
+
+## Optical racket tracking
+
+The used tennis motion capture dataset was obtained from https://tennisdb.cs.pollub.pl at the Lublin University of Technology.
+
+Run `python3 Art/racket.py` from Source using NumPy, c3d 0.6.0 and curl. The bake reads player 2's with-ball trials at 100 Hz, transforms the coordinates to the court and fits seven markers to a rigid template. Impact indices are estimates selected near peak speed and a square face. The fit residual measures marker agreement only. Racket paths are relative to the pelvis, with a calibrated grip offset and an orthogonal string plane.
+
+Motion.swift applies the baked data to forehand, two-handed backhand and both volley animations at load. The backhand volley and slice share track 5, so the slice also uses its motion. The one-handed groundstroke and serve retain the Caldas wrist reconstruction. The remaining Caldas keys provide preparation and recovery outside the recorded intervals. The authored impact position remains fixed for gameplay. The recorded face rotates with the contact height adjustment. In phone mode the live face has full control in setup and a 25% blend during the fully tracked portion of a swing.
+
+Use --racket-video in the stroke-video command for the four optical tracks in half-speed review. This is a scripted visual review. The incoming and outgoing ball arcs in the review are illustrative.

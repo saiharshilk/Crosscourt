@@ -73,10 +73,15 @@ final class Player {
         else if !hold {gaze+=(target-gaze)*(1-exp(-dt*16))}
         model.pose(p,gaze.x,gaze.y)
         let v=p[.racketTip]-p[.RHand]
-        // The screen normal sets string-bed roll independently of the shaft.
-        // During authored contact project it onto the legal shaft plane.
-        var x=simd_cross(v,face ?? (front+up*a.open+p.faceOffset))
-        if simd_length(x)<0.01 {x=simd_cross(v,front+up*a.open+p.faceOffset)}
+        // Keep live wrist control in ready mode. During a measured swing,
+        // retain a smaller user adjustment to the captured string plane.
+        let captured=front+p.faceOffset+up*(a.open*(1-p.markerWeight))
+        var x=simd_cross(v,captured)
+        if let phone=face {
+            var live=simd_cross(v,phone)
+            if simd_dot(live,x)<0 {live = -live}
+            if simd_length(live)>0.01 {x=mix(live,x,0.75*p.markerWeight)}
+        }
         // The head is symmetric about the shaft. Choose the nearest roll
         // when the shaft points into the camera during a backswing.
         if simd_dot(x,rimAxis)<0 {x = -x}
