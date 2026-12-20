@@ -10,6 +10,12 @@ struct Contact {
     var tick:Int, aim:V, body:V, track:Int, shot:Stroke
 }
 final class Match {
+    var netRush=false,aiRush=false,volleyDrill=false
+    var volleyWindow:Bool {
+        guard state == .live,receiver==0,let c=plan,let f=flight else {return false}
+        return c.tick<f.first && (rally>1 || mode == .practice)
+    }
+    var tolerance:Float {mode.strict ? 0.095:volleyWindow ? 0.40:0.30}
     var autoFeet=true
     var chasing:Bool {racketMode && autoFeet && !lockFeet}
     var racketMode=false, leftGrip=false, lockFeet=false
@@ -19,7 +25,7 @@ final class Match {
     var report="", reportTime:Float = -10
     func grip(_ p:V,_ i:Int)->V { i==0 && racketMode && leftGrip ? V(-p.x,p.y,p.z):p }
     func swing(_ stroke:Stroke,_ aim:V,_ curve:Float,_ side:Bool,_ delay:Float) {
-        guard racketMode && !paused && wantsInput && release==nil && remaining<(state == .toss ? 0.96:0.53) else {return}
+        guard racketMode && !paused && wantsInput && release==nil && remaining<(state == .toss ? 0.96:volleyWindow ? 0.55:0.53) else {return}
         motionAim=aim;power=state == .toss ? 0.25:0.42;queued=stroke
         release=remaining-0.14+delay
         sideCurve=curve;spinEstimate=stroke.spin*(0.48+0.6*power);forehand=side
@@ -52,10 +58,11 @@ final class Match {
     func sfx(_ n:String){if !mute {sound?(n)}}
     init(_ motion:Motion) {m=motion; setup()}
     func reset(_ new:Mode) {
-        mode=new; score=Score(); attempts=0; hits=0; second=false; drill=0; paused=false; setup()
+        volleyDrill=false;mode=new; score=Score(); attempts=0; hits=0; second=false; drill=0; paused=false; setup()
     }
     func clear() {motionAim = .zero;sideCurve=0;spinEstimate=0;forehand=nil;queued=nil;held=0;power=0;release=nil}
     func setup() {
+        aiRush=false
         state = .ready; timer=0;clear(); rally=0; speed=0;flight=nil;plan=nil;bounce=nil
         last="";feedback="";result="";detail=""
         serving = mode == .match ? score.server : mode == .serve ? 0:1
@@ -85,6 +92,14 @@ final class Match {
     }
     static let shots:[Int:Stroke]=[49:.drive,38:.top,40:.slice,37:.lob,4:.drop]
     func press(_ k:Int) {
+        if k==23 {
+            reset(.practice);volleyDrill=true;drill=2;setup();return
+        }
+        if k==14 && chasing && mode == .match {
+            netRush.toggle()
+            if receiver==0 && state == .live && remaining>0.4 && queued==nil {plan=nil;predict()}
+            return
+        }
         if k==17 {weather=(weather+1)%5;return}
         if k==12 {fast.toggle();return}
         if k==34 {showFPS.toggle();return}
@@ -96,7 +111,7 @@ final class Match {
         if let i=[18,19,20,21].firstIndex(of:k) {reset(Mode.allCases[i]);return}
         if k==15 { reset(mode);return }
         if k==3 && mode != .match {lock.toggle();return}
-        if k==45 && mode != .match {drill+=1;let fixed=lock;lock=false;setup();lock=fixed;return}
+        if k==45 && mode != .match {volleyDrill=false;drill+=1;let fixed=lock;lock=false;setup();lock=fixed;return}
         if paused {return}
         keys.insert(k)
         guard let shot=Self.shots[k] else {return}
@@ -118,7 +133,7 @@ final class Match {
     func timing()->Float? {
         if racketMode {
             if state == .toss {return queued == .serve ? 0:nil}
-            guard let d=release,abs(d)<=(mode.strict ? 0.095:0.30) else {return nil}
+            guard let d=release,abs(d)<=tolerance else {return nil}
             return d
         }
         if mode.strict {
@@ -171,11 +186,38 @@ final class Match {
         contactTest?(i,6,world(players[i].pose(m,clock).sweet,i),start)
         send(i,start,local(target,i),.serve,pace,err)
     }
+    // Search a band of reachable pre-bounce contacts. A descending lob
+    // can be taken later, rather than rejected at the first high sample.
+    func volleyPlan(_ f:Flight,_ i:Int,_ depth:Float)->Contact? {
+        let a=players[i],pos=local(a.pos,i)
+        let pace:Float=i==0 ? (chasing ? 7.6:6.1):4.05+Float(difficulty)*0.67
+        var best:Contact?,cost=Float.infinity
+        guard f.first>tick+42 && f.net==0 else {return nil}
+        let anchors=[5,6,7].map{grip(m.sample($0,0).sweet,i)*a.size}
+        for n in stride(from:tick+42,to:f.first,by:3) {
+            let b=local(f.samples[n],i)
+            if b.z<0.36 || b.y<0.33 || b.y>3.04*a.size {continue}
+            let high=b.y>2.02*a.size
+            let right=grip(b-pos,i).x>=0
+            let k=high ? 6:right ? 7:5
+            let anchor=anchors[k-5]
+            var target=b-anchor;target.y=0
+            let distance=simd_distance(target,pos)
+            if distance>max(0,Float(n-tick)*dt-0.09)*pace+0.30 {continue}
+            let penalty=abs(target.z-depth)+0.32*distance+abs(b.y-1.18)*0.65+(high ? 2.4:0)
+            if penalty<cost {
+                cost=penalty
+                best=Contact(tick:n,aim:f.samples[n],body:local(target,i),track:k,
+                             shot:high ? .overhead:i==0 && queued == .slice ? .slice:.volley)
+            }
+        }
+        return best
+    }
     func predict() {
         guard let f=flight else {return}
         let i=receiver
         if mode != .match && i==1 {return}
-        if var c=plan,c.tick-tick<52 || (i==0 && chasing) {
+        if var c=plan,c.tick-tick<52 || (i==0 && chasing) || c.tick<f.first && (i==1 || c.shot == .volley || c.shot == .overhead) {
             if i==0,let shot=queued,c.shot != .overhead && (c.shot != .volley || (racketMode && shot == .slice)) {
                 c.shot=shot;plan=c
             }
@@ -183,6 +225,13 @@ final class Match {
         }
         let a=players[i]
         let pos=local(a.pos,i)
+        let short=local(f.landing,i).z<6.2
+        let advance=i==1 ? aiRush || pos.z<6.6 :
+            chasing ? (mode == .practice ? drill%3==2:netRush || short || pos.z<6.6):pos.z<7.5
+        if advance && (rally>1 || mode == .practice),
+           let c=volleyPlan(f,i,chasing || i==1 ? 3.7:pos.z) {
+            plan=c;return
+        }
         var z=pos.z
         if i==1 { z=rally==1 ? 12.25 : limit(local(f.landing,i).z+3.25,3.1,12.55) }
         if i==0 && chasing {
@@ -220,7 +269,7 @@ final class Match {
         let air=n<f.first && (rally != 1 || mode == .practice)
         let q:Stroke=i==0 ? queued ?? .drive : (rally%5==0 ? .slice:.top)
         let track:Int, shot:Stroke
-        if air && ball.y>1.98 { track=6;shot = .overhead }
+        if air && ball.y>2.02*a.size { track=6;shot = .overhead }
         else if air {track=right ? 7:5;shot = i==0 && racketMode && q == .slice ? .slice:.volley}
         else if right {track=2;shot=q}
         else if q == .slice || q == .drop {track=5;shot=q}
@@ -236,7 +285,10 @@ final class Match {
         if rally==1 && mode != .practice && tick<=flight!.first {return}
         let d=simd_distance(c.body,a.pos)
         let overhead=c.track==6
-        guard a.weight>=0.995, d<0.48,abs(c.aim.y-(overhead ? 2.6:1.02))<(overhead ? 0.68:0.94) else {return}
+        let air=tick<(flight?.first ?? 0)
+        let height=c.aim.y/a.size
+        guard a.weight>=0.995,d<(air ? 0.78:0.48),
+              air ? (0.28...3.10).contains(height):abs(height-1.02)<0.94 else {return}
         let sweet=world(a.pose(m,clock).sweet,i)
         guard simd_distance(sweet,ball)<0.045 else {return}
         var target=V.zero, pace:Float=0, err:Float=0
@@ -248,10 +300,11 @@ final class Match {
             pace=power
             target.x=aimX*3.46-a.pos.x*0.14
             target.z = -9.4+aimZ*1.72
-            err=limit(delta,-0.5,0.5)*3.2
+            err=limit(delta,-0.5,0.5)*(air ? 0.8:3.2)
             feedback=power>0 || mode.strict ? label():"Control";stamp=clock
             last=c.shot == .volley ? "Volley" : overhead ? "Overhead" : (c.track==2 ? "Forehand":"Backhand")+"  ·  "+c.shot.rawValue
         } else {
+            aiRush = mode == .match && (a.pos.z > -9.3 || (rally>=3 && (rally+score.total)%4<2))
             let level=Float(difficulty)
             if Float.random(in:0...1)<0.025+Float(rally)*0.012-level*0.009 {err=Float.random(in:1.6...2.1)}
             pace=0.08+0.15*level
@@ -261,7 +314,7 @@ final class Match {
         }
         if c.shot == .drop { target.z = -3.25 }
         if c.shot == .lob {target.z = -10.45}
-        if c.shot == .volley {target.z = -7.8+aimZ}
+        if c.shot == .volley {target.z = -7.8+(i==0 ? aimZ:0)}
         contactTest?(i,c.track,sweet,ball)
         send(i,ball,local(target,i),c.shot,pace,err)
     }
@@ -282,7 +335,7 @@ final class Match {
             attempts+=1
             if winner==0 {hits+=1;result="In"}
             if mode.strict && info.isEmpty {detail=feedback.isEmpty ? label():feedback}
-            if !lock {drill+=1}
+            if !lock && !volleyDrill {drill+=1}
         }
         if winner==0 {sfx("point")}
     }
@@ -341,7 +394,7 @@ final class Match {
         if mode == .match || mode == .receive {
             if receiver==1,let c=plan {
                 players[1].move(c.body,4.05+Float(difficulty)*0.67)
-            } else {players[1].move(V(0,0,-11.8),3.45)}
+            } else {players[1].move(V(0,0,aiRush ? -3.65:-11.8),aiRush ? 5.65:3.45)}
         }
         guard let c=plan else {return}
         let i=receiver, t = -remaining
@@ -376,7 +429,8 @@ final class Match {
                 let target=V(limit(c.body.x,-7.8,7.8),0,limit(c.body.z,0.9,16.1))
                 players[0].move(target,7.6)
             } else if receiver==1 && tick>45 {
-                players[0].move(V(0,0,11.95),4.6)
+                let stayUp = (mode == .match && netRush) || (mode == .practice && drill%3 == 2)
+                players[0].move(V(0,0,stayUp ? 3.7:11.95),stayUp ? 6.7:4.6)
             } else {
                 players[0].velocity = .zero;players[0].stride=0
             }
@@ -389,9 +443,9 @@ final class Match {
         var target=pos+dir
         var speed:Float=racketMode ? abs(dir.x)*4.3:6.1
         if let c=c,remaining>0 {
-            let near=simd_distance(c.body,pos)<(racketMode ? 0.64:1.32)
-            if near && (!racketMode || (c.body.x-pos.x)*dir.x>0) && queued != nil && (dir.z==0 || remaining<0.35) {
-                target=c.body;speed=racketMode ? 2.2:4.9
+            let near=simd_distance(c.body,pos)<(volleyWindow ? 2.15:racketMode ? 0.64:1.32)
+            if near && (!racketMode || (c.body.x-pos.x)*dir.x>0) && queued != nil && (dir.z==0 || remaining<0.35 || volleyWindow) {
+                target=c.body;speed=volleyWindow ? 6.1:racketMode ? 2.2:4.9
             }
         }
         target.x=limit(target.x,-7.8,7.8);target.z=limit(target.z,0.9,16.1)

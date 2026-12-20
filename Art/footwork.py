@@ -6,10 +6,15 @@ import numpy as np
 REV='9af88bb4df4e78b22127719744fdca993ced2733'
 def load(name):
     url=f'https://raw.githubusercontent.com/jdpulgarin/Tennis-MoCap/{REV}/data/{name}.bvh'
+    return decode(url,0.01,0.01)
+
+def decode(url,interval,scale):
     raw=subprocess.check_output(['curl','-fsSL','--retry','2',url]).decode()
     hierarchy,frames=raw.split('MOTION')
-    assert 'Frame Time:    0.010000' in frames
-    rows=np.fromstring(frames.split('0.010000',1)[1],sep=' ').reshape(-1,57)
+    header,values=frames.split('Frame Time:')
+    step,values=values.strip().split('\n',1)
+    assert abs(float(step)-interval)<0.00001
+    rows=np.fromstring(values,sep=' ').reshape(int(header.split(':')[1]),-1)
     loc,rot={},{}
     stack=[]
     index=3
@@ -21,18 +26,19 @@ def load(name):
         if words[0]=='}':stack.pop()
         if words[0]=='OFFSET':offset=np.array(words[1:],float)
         if words[0]!='CHANNELS':continue
-        assert words[-3:]==['Zrotation','Xrotation','Yrotation']
+        axes=[{'Zrotation':(0,1),'Xrotation':(1,2),'Yrotation':(2,0)}[a] for a in words[-3:]]
         parent=stack[-2] if len(stack)>1 else None
         loc[joint]=rows[:,:3] if parent is None else loc[parent]+rot[parent]@offset
         mat=np.eye(3)
-        for a,b in [(0,1),(1,2),(2,0)]:
+        for a,b in axes:
             theta=np.radians(rows[:,index]);index+=1
             r=np.tile(np.eye(3),(len(rows),1,1))
             r[:,a,a]=r[:,b,b]=np.cos(theta)
             r[:,a,b]=-np.sin(theta);r[:,b,a]=np.sin(theta)
             mat=mat@r
         rot[joint]=mat if parent is None else rot[parent]@mat
-    return {k:v*.01 for k,v in loc.items()}
+    assert index==rows.shape[1]
+    return {k:v*scale for k,v in loc.items()}
 
 def smooth(x):
     return np.stack([np.convolve(np.pad(v,4,mode='edge'),np.array([1,2,3,4,5,4,3,2,1])/25,'valid') for v in x.T],axis=1)

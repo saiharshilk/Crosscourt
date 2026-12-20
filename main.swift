@@ -57,6 +57,24 @@ func capture(_ folder:String) {
         else {try! png.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))}
     }
     // Pipe original game renders to a video encoder without storing frames.
+    if CommandLine.arguments.contains("--net-video") {
+        game.racketMode=true;game.close=true
+        for x:Float in [-3.25,1.45,-1.45] {
+            if x == -3.25 {game.reset(.practice)} else {game.press(23)}
+            game.feedX=x;game.feedZ=9.6
+            venue.draw(game,1);game.start()
+            for _ in 0..<(x == -3.25 ? 134:88) {
+                autoreleasepool {
+                    if game.wantsInput && game.remaining<0.24 && game.release==nil {
+                        game.swing(.drive,.zero,0,x>0,0)
+                    }
+                    for _ in 0..<4 {game.step()}
+                    snap("RallyVideo",false,960,540)
+                }
+            }
+        }
+        return
+    }
     if CommandLine.arguments.contains("--rally-video") {
         game.racketMode=true;game.close=true
         for x:Float in [-3.25,3.25] {

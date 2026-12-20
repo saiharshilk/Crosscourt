@@ -111,7 +111,7 @@ final class HUD:NSView {
         let q=g.queued==nil ? "Prepare" : g.release != nil ? (g.power==0 && !strict ? "Control":g.label()) : "Release in green"
         text(g.racketMode ? (g.release==nil ? "Swing in green":g.label()):q,x-142,y-12,14,white,.semibold)
         var cue=g.state == .toss ? "Serve":g.queued?.rawValue ?? "Swing"
-        if g.chasing,g.release==nil,let c=g.plan {
+        if (g.chasing || g.volleyWindow),g.release==nil,let c=g.plan {
             switch c.track {
             case 6:cue="Overhead"
             case 7:cue="Forehand volley"
@@ -123,8 +123,8 @@ final class HUD:NSView {
         text(cue,x+142,y-12,13,mint,.bold,1)
         rect(x-142,y+7,284,9,0x38516a,4)
         rect(x-142,y+7,l,9,0x91b0cb,4)
-        let width:CGFloat=strict ? 50:63
-        rect(x+105-width/2,y+6,width,11,accent,3)
+        let width:CGFloat=g.volleyWindow ? 126:strict ? 50:63
+        rect(g.volleyWindow ? x+16:x+105-width/2,y+6,width,11,accent,3)
         rect(x-144+l,y+2,4,19,white,2)
     }
     func menu() {
@@ -135,11 +135,13 @@ final class HUD:NSView {
         text("Esc   Resume",x+872,y+34,14,accent,.bold,1)
         rect(x+28,y+63,844,1,0x39594b)
         text("Start a session",x+28,y+93,22)
-        for (i,m) in Mode.allCases.enumerated() {
-            let top=y+119+CGFloat(i)*61
-            rect(x+28,top,262,52,g.mode==m ? 0x214660:surface,8)
-            key(String(i+1),x+42,top+26,27,g.mode==m)
-            text(m.rawValue,x+82,top+26,16)
+        let sessions = Mode.allCases.map { $0.rawValue } + ["Volley practice"]
+        for (i,label) in sessions.enumerated() {
+            let top=y+115+CGFloat(i)*51
+            let chosen = g.volleyDrill ? i == 4 : i == Mode.allCases.firstIndex(of:g.mode)
+            rect(x+28,top,262,45,chosen ? 0x214660:surface,8)
+            key(String(i+1),x+42,top+22,27,chosen)
+            text(label,x+82,top+22,16)
         }
         text("Keyboard",x+323,y+93,22)
         let pairs=[("C",g.close ? "Close camera":"High camera"),("B",g.oneHand ? "One-handed backhand":"Two-handed backhand"),("D","Opponent   ·   "+["Easy","Club","Pro","Expert"][g.difficulty]),("M",g.mute ? "Sound off":"Sound on"),("R","Restart session"),("F",g.lock ? "Fixed placement":"Random placement"),("N","Next drill pattern")]

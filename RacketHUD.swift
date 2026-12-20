@@ -51,6 +51,10 @@ extension HUD {
             text(shot.rawValue,x+89,y+177,14,accent,.bold,0.5)
         }
         if r.mirror {mirrorGuide(r);return}
+        if g.chasing && g.mode == .match {
+            rect(x,y+161,178,30,ink,8)
+            text(g.netRush ? "E   Return to baseline":"E   Approach net",x+89,y+176,13,accent,.semibold,0.5)
+        }
         if r.menu {menu();return}
         if !r.playing {
             let setup=r.stage<4 && r.loss.isEmpty

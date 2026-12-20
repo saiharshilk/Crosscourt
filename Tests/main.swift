@@ -119,3 +119,44 @@ for k in 2...4 {
     precondition(lift>0.01 && lift<0.13)
 }
 print("Capture retargeting changed ankle paths and preserved authored impact positions")
+
+for side:Float in [-1,1] {
+    for phone in [false,true] {
+        let volley=Match(m)
+        volley.racketMode=phone;volley.press(23)
+        precondition(volley.volleyDrill && volley.drill==2)
+        volley.feedX=side*1.45;volley.feedZ=9.6
+        volley.start()
+        precondition(volley.volleyWindow)
+        let contact=volley.plan!
+        precondition(contact.tick<volley.flight!.first && contact.track==(side>0 ? 7:5))
+        while volley.state == .live && volley.remaining>0.5 {volley.step()}
+        if phone {volley.swing(.drive,.zero,0,side>0,0)}
+        else {volley.press(49);volley.lift(49)}
+        for _ in 0..<500 where volley.state == .live {volley.step()}
+        print("Volley",side,phone,contact.track,contact.aim.y,volley.result,volley.rally)
+        precondition(volley.rally==2 && volley.result=="In" && volley.drill==2)
+    }
+}
+let net=Match(m)
+net.racketMode=true;net.reset(.match);net.press(14)
+precondition(net.netRush)
+net.rally=2
+net.players[0].pos=V(0,0,4.2)
+net.send(1,V(0,1.4,-11),V(1,0,10),.drive,0.4,0)
+precondition(net.volleyWindow)
+for _ in 0..<500 where net.state == .live {net.step()}
+precondition(net.rally==3 && net.state == .result)
+net.setup();net.rally=2
+net.send(0,V(0,1.1,11),V(0,0,-5.8),.slice,0.1,0)
+for _ in 0..<600 where net.receiver==1 && net.state == .live {net.step()}
+print("AI approach",net.aiRush,net.rally,net.players[1].pos)
+precondition(net.aiRush)
+for _ in 0..<130 where net.state == .live {net.step()}
+net.send(0,V(0,1.25,10),V(-1.2,0,-10.1),.drive,0.3,0)
+let interception=net.plan!
+print("AI volley",interception.track,interception.tick,net.flight!.first)
+precondition(interception.tick<net.flight!.first)
+for _ in 0..<interception.tick {net.step()}
+precondition(net.receiver==0)
+print("Net rush, no-swing miss, AI approach and live volley passed")

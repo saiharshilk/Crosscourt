@@ -123,7 +123,7 @@ final class Racket {
     }
     func end(){
         active=false;link.stop();camera.stop();preview=nil
-        g.close=previousCamera;g.racketMode=false;planted=false;g.leftGrip=false;g.bodyInput = .zero;g.report=""
+        g.netRush=false;g.close=previousCamera;g.racketMode=false;planted=false;g.leftGrip=false;g.bodyInput = .zero;g.report=""
         g.setup();g.paused=true
     }
     func reset(){
@@ -143,10 +143,10 @@ final class Racket {
             return
         }
         if k==17 && !playing {toss=(toss+1)%3;return}
-        if [18,19,20,21].contains(k) {g.press(k);pause();started=false;menu=false;return}
+        if [18,19,20,21,23].contains(k) {g.press(k);pause();started=false;menu=false;return}
         if k==53 || k==35 {pause();menu.toggle();return}
         if k==49 {tap();return}
-        if [8,11,12,17,34,46,2,3,45].contains(k) {g.press(k)}
+        if [8,11,12,14,17,34,46,2,3,45].contains(k) {g.press(k)}
     }
     func tap() {
         guard stage==4 && loss.isEmpty else {return}
@@ -299,12 +299,12 @@ final class Racket {
         let serving=g.state == .toss
         let reference=serving ? patterns[2]:(gesture.forehand ? patterns[0]:patterns[1])
         let delay=Float(min(0.06,max(0,now-stamp)))
-        let window:Float=g.mode.strict ? 0.095:0.30
+        let window=g.tolerance
         guard g.wantsInput,g.release==nil,
               serving ? g.remaining<=0.95:abs(g.remaining-0.14+delay)<=window else {
             path.removeAll();return
         }
-        guard moved else {return}
+        guard moved || (g.volleyWindow && level>=4.5) else {return}
         path.removeAll();coolUntil=stamp+0.42
         let sign:Float=g.leftGrip ? -1:1
         let yaw=simd_dot(direction(gravity),direction(arc))

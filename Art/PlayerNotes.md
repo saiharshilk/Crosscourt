@@ -38,3 +38,13 @@ The extractor uses two 100 Hz OptiTrack sequences from one participant, 11 right
 Visual review of Takuya Komura's [baseline sequence](https://www.youtube.com/shorts/kEQPTF2zJjs), [compact preparation](https://www.youtube.com/shorts/qsF7OhFaMc0), and [crosscourt forehand](https://www.youtube.com/shorts/63vzFiPkzhw) informed the lower chase camera, visible shoe lift and brief exposure on the moving ball. No footage or likeness is included.
 
 The `--rally-video` capture option streams two 60 fps game sequences as PNG frames to stdout. It uses scripted swing input and the live physics, camera and automatic movement paths.
+
+## Running, braking and net play
+
+Run `python3 Art/steps.py` from Source to rebuild steps.json. [CMU Graphics Lab](https://mocap.cs.cmu.edu/) clips [09_01](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/009/09_01.bvh) and [16_08](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/016/16_08.bvh) provide a running cycle and a sudden stop. A separate recovery step comes from the interval between consecutive [Caldas forehands](https://github.com/jdpulgarin/Tennis-MoCap/blob/9af88bb4df4e78b22127719744fdca993ced2733/data/adorozco_Derecha.bvh). Attribution is bundled in Footwork-LICENSE.txt.
+
+The runtime steers the recorded stride along the player's path and blends braking by remaining distance. It mirrors the recovery across the court for the opposite direction. These are retargeted lower-body tracks. The character's court position, shot selection and actual contact still come from the simulation.
+
+Press 5 for repeated volleys. In an exhibition with phone auto movement, press E to approach the net after your shot and E again to restore baseline recovery. Keyboard players move in with W. The phone volley uses a shorter wrist arc and accepts earlier preparation. The return of serve must still bounce.
+
+For a 60 fps preview, use the capture command above with --net-video instead of --stroke-video and -framerate 60. This uses simulated phone shots.

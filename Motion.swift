@@ -23,9 +23,11 @@ struct Motion {
     struct Frame:Decodable {var t:Float; var joints:[String:[Float]]}
     struct Track:Decodable {var frames:[Frame]}
     struct Pack:Decodable {var motions:[String:Track]}
+    let steps:[[[Float]]]
     var poses=[[Pose]](), starts=[Float]()
     init(_ url:URL) {
         let data=try! JSONDecoder().decode(Pack.self,from:Data(contentsOf:url))
+        steps=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:url.deletingLastPathComponent().appendingPathComponent("steps.json")))
         let captureURL=url.deletingLastPathComponent().appendingPathComponent("footwork.json")
         let curves=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:captureURL))
         for key in data.motions.keys.sorted() {
@@ -100,6 +102,7 @@ struct Motion {
 }
 struct Athlete {
     var pos=V.zero, velocity=V.zero, phase:Float=0, stride:Float=0
+    var brake:Float=0, lastHeading=V.zero
     var cancelled=false, clip=0, time:Float=10, split:Float=10, weight:Float=0
     var offset=V.zero, open:Float=0
     var size:Float=1
@@ -110,14 +113,18 @@ struct Athlete {
         velocity+=dv*min(1,dt*42/max(0.0001,simd_length(dv)))
         pos+=velocity*dt
         let speed=simd_length(velocity)
-        phase+=(1.57+speed*0.145)*dt
+        if speed>0.15 {lastHeading=velocity/speed}
+        // Slow the stride into the last metre, then settle on the plant.
+        let stop=limit(1-simd_length(d)/1.75)
+        brake+=(stop-brake)*min(1,dt*16)
+        phase+=(1.12+speed*0.195)*dt
         stride+=(limit(speed/3.5)-stride)*dt*17
     }
     func pose(_ m:Motion,_ clock:Float,_ side:Int=0)->Pose {
         // Footwork is authored in each player's forward frame.
         let travel=local(velocity,side)
         let speed=simd_length(travel)
-        let heading=travel/max(0.1,speed)
+        let heading=speed>0.15 ? travel/speed:local(lastHeading,side)
         let breathing=sin(clock*2.25+Float(side)*2.2)
         let shift=sin(clock*3.9+Float(side))
         var p=m.sample(1,-0.45)
@@ -136,21 +143,43 @@ struct Athlete {
             for j in Joint.allCases {wind[j]-=shift}
             if direction.x<0 {wind.mirror()}
             p.blend(wind,run*abs(direction.x)*0.48)
-            for (a,k,toe,sign) in [(Joint.LAnkle,Joint.LKnee,Joint.LToe,Float(-1)),(.RAnkle,.RKnee,.RToe,1)] {
-                let lift=max(0,-sign*sin(cycle))
-                let swing=sign*cos(cycle)
-                let reach=min(0.49,speed/(4*(1.57+speed*0.145)))
-                var foot=V(0.23*sign,0.09+0.21*lift,0)+direction*(reach*swing)
-                // On side steps the trailing foot collects under the hip.
-                // Offset it in depth to leave room for the lead shoe.
-                foot.z -= 0.14*lift*abs(direction.x)
-                foot.x=sign*max(0.075,sign*foot.x)
-                // Roll the shoe through toe-off before driving the knee.
-                let roll=lift*max(0,-swing)
-                foot.y+=0.036*roll
+            let walk=m.steps[0],stop=m.steps[1],shuffle=m.steps[2]
+            func sample(_ rows:[[Float]],_ t:Float,_ channel:Int)->Float {
+                let x=limit(t)*Float(rows.count-1)
+                let i=min(rows.count-2,Int(x))
+                return rows[i][channel]+(rows[i+1][channel]-rows[i][channel])*(x-Float(i))
+            }
+            let cycleTime=(phase+0.75).truncatingRemainder(dividingBy:1)
+            let lateral=abs(direction.x)
+            let recover=(2...5).contains(clip) || clip==7
+            let collect:Float=recover ? ease((time-0.15)/0.18)*ease((1.14-time)/0.26)*lateral:0
+            let lead=direction.x>=0 ? 1:0
+            for (a,k,toe,index) in [(Joint.LAnkle,Joint.LKnee,Joint.LToe,0),(.RAnkle,.RKnee,.RToe,1)] {
+                let sign:Float=index==0 ? -1:1
+                func channel(_ n:Int)->Float {
+                    let v=sample(walk,cycleTime,index*5+n)
+                    let end=sample(stop,brake,(index==lead ? 1:0)*5+n)
+                    return v+(end-v)*ease(brake)
+                }
+                let span=limit(speed/3.45,0.52,1.12)
+                let advance=channel(0)*span*(1-0.32*lateral)
+                let lift=max(0,channel(1)-0.085)*(1-0.54*lateral)
+                var foot=V(sign*(0.135+0.086*lateral),0.09+lift,0)+direction*advance
+                foot.z-=lift*0.39*lateral
+                if collect>0 {
+                    let t=(time-0.18)/0.83
+                    let c=index==lead ? 2:0
+                    let slide=sample(shuffle,t,c)
+                    let rise=max(0,sample(shuffle,t,c+1))
+                    foot=mix(foot,V(direction.x*slide,0.09+rise,-rise),collect)
+                }
+                foot.x=sign*max(0.077,sign*foot.x)
+                let toeY=max(0.018,foot.y+channel(4))
+                let tip=V(foot.x+sign*0.035,toeY,foot.z-0.15)+direction*0.05
+                let knee=V(sign*0.13,channel(3),-0.12*lateral)+direction*channel(2)
                 p[a]=mix(p[a],foot,run)
-                p[toe]=mix(p[toe],foot+V(sign*0.035,-0.055-0.069*roll,-0.15)+direction*0.07,run)
-                p[k]=mix(p[k],V(foot.x*0.57+0.07*sign,0.49+lift*0.13,-0.16+foot.z*0.55),run)
+                p[toe]=mix(p[toe],tip,run)
+                p[k]=mix(p[k],mix(knee,V(foot.x*0.64+sign*0.05,0.49,-0.15),collect),run)
             }
         }
         for j in Joint.allCases where ![Joint.LAnkle,.RAnkle,.LToe,.RToe].contains(j) {
@@ -232,8 +261,8 @@ struct Athlete {
                     default:a[j]+=shift
                     }
                 }
-                let ankle:Joint=side>0 ? .RAnkle:.LAnkle
-                let toe:Joint=side>0 ? .RToe:.LToe
+                let ankle:Joint = .LAnkle
+                let toe:Joint = .LToe
                 let pivot=simd_quatf(angle:side*0.34*drive,axis:V(0,1,0))
                 a[ankle]=a[toe]+pivot.act(a[ankle]-a[toe])
                 let step=ease((time-0.34)/0.17)*ease((0.75-time)/0.24)
