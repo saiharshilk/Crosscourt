@@ -11,6 +11,7 @@ struct Contact {
 }
 final class Match {
     var netRush=false,aiRush=false,volleyDrill=false
+    var netHits=0, retreatUntil=0
     var volleyWindow:Bool {
         guard state == .live,receiver==0,let c=plan,let f=flight else {return false}
         return c.tick<f.first && (rally>1 || mode == .practice)
@@ -62,7 +63,7 @@ final class Match {
     }
     func clear() {motionAim = .zero;sideCurve=0;spinEstimate=0;forehand=nil;queued=nil;held=0;power=0;release=nil}
     func setup() {
-        aiRush=false
+        aiRush=false;netHits=0;retreatUntil=0
         state = .ready; timer=0;clear(); rally=0; speed=0;flight=nil;plan=nil;bounce=nil
         last="";feedback="";result="";detail=""
         serving = mode == .match ? score.server : mode == .serve ? 0:1
@@ -150,6 +151,9 @@ final class Match {
         return ms<=12 ? "On time" : "\(ms) ms "+(d>0 ? "early":"late")
     }
     func send(_ i:Int,_ from:V,_ to:V,_ shot:Stroke,_ power:Float,_ err:Float) {
+        if i==0 && shot == .lob && (aiRush || players[1].pos.z > -8) {
+            retreat()
+        }
         let tracked=racketMode && i==0
         let f=Flight(from,to,shot,power,err,tracked ? sideCurve:0,tracked ? spinEstimate:nil)
         if tracked {
@@ -226,7 +230,7 @@ final class Match {
         let a=players[i]
         let pos=local(a.pos,i)
         let short=local(f.landing,i).z<6.2
-        let advance=i==1 ? aiRush || pos.z<6.6 :
+        let advance=i==1 ? aiRush || (pos.z<6.6 && rally>=retreatUntil) :
             chasing ? (mode == .practice ? drill%3==2:netRush || short || pos.z<6.6):pos.z<7.5
         if advance && (rally>1 || mode == .practice),
            let c=volleyPlan(f,i,chasing || i==1 ? 3.7:pos.z) {
@@ -279,7 +283,24 @@ final class Match {
         let body=V(target.x,0,max(0.85,target.z))
         plan=Contact(tick:n,aim:f.samples[n],body:local(body,i),track:track,shot:shot)
     }
-    func strike(_ c:Contact) {
+    func retreat() {
+        aiRush=false
+        netHits=0
+        retreatUntil=rally+4
+    }
+    func recoverAI(_ depth:Float, _ air:Bool) {
+        guard mode == .match, rally>=retreatUntil else {aiRush=false;return}
+        if air && depth<8 {
+            netHits+=1
+            // Vary the length of an attack, then give the next reply room to bounce.
+            if netHits>=1+score.total%2 {retreat();return}
+        } else {netHits=0}
+        aiRush = depth<9.3 || (rally>=3 && (rally+score.total)%4<2)
+    }
+    func strike(_ contact:Contact) {
+        var c=contact
+        // Keep the animation selected for contact, even on a lob volley.
+        if receiver==0 && queued == .lob && c.track != 6 {c.shot = .lob}
         let i=receiver
         let a=players[i]
         if rally==1 && mode != .practice && tick<=flight!.first {return}
@@ -304,7 +325,7 @@ final class Match {
             feedback=power>0 || mode.strict ? label():"Control";stamp=clock
             last=c.shot == .volley ? "Volley" : overhead ? "Overhead" : (c.track==2 ? "Forehand":"Backhand")+"  ·  "+c.shot.rawValue
         } else {
-            aiRush = mode == .match && (a.pos.z > -9.3 || (rally>=3 && (rally+score.total)%4<2))
+            recoverAI(-a.pos.z,air)
             let level=Float(difficulty)
             if Float.random(in:0...1)<0.025+Float(rally)*0.012-level*0.009 {err=Float.random(in:1.6...2.1)}
             pace=0.08+0.15*level
@@ -313,7 +334,11 @@ final class Match {
             if rally%4==0 {target.x=players[0].pos.x>0 ? spread : -spread}
         }
         if c.shot == .drop { target.z = -3.25 }
-        if c.shot == .lob {target.z = -10.45}
+        if c.shot == .lob {
+            target.x=limit(target.x,-2.85,2.85)
+            target.z = -10.35
+            err=0;sideCurve=0;spinEstimate=Stroke.lob.spin
+        }
         if c.shot == .volley {target.z = -7.8+(i==0 ? aimZ:0)}
         contactTest?(i,c.track,sweet,ball)
         send(i,ball,local(target,i),c.shot,pace,err)
@@ -394,7 +419,7 @@ final class Match {
         if mode == .match || mode == .receive {
             if receiver==1,let c=plan {
                 players[1].move(c.body,4.05+Float(difficulty)*0.67)
-            } else {players[1].move(V(0,0,aiRush ? -3.65:-11.8),aiRush ? 5.65:3.45)}
+            } else {players[1].move(V(0,0,aiRush ? -3.65:-11.8),aiRush ? 5.65:rally<retreatUntil ? 5.3:3.45)}
         }
         guard let c=plan else {return}
         let i=receiver, t = -remaining

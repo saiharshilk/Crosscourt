@@ -160,3 +160,36 @@ precondition(interception.tick<net.flight!.first)
 for _ in 0..<interception.tick {net.step()}
 precondition(net.receiver==0)
 print("Net rush, no-swing miss, AI approach and live volley passed")
+
+for phone in [false,true] {
+    let lob=Match(m)
+    lob.racketMode=phone;lob.press(23);lob.feedX=1.45;lob.feedZ=9.6;lob.start()
+    while lob.state == .live && lob.remaining>0.34 {lob.step()}
+    if phone {lob.swing(.lob,V(1,0,0),0.95,true,0)}
+    else {lob.press(124);lob.press(37);lob.lift(37)}
+    for _ in 0..<900 where lob.state == .live {lob.step()}
+    let f=lob.flight!
+    print("Lob",phone,lob.result,f.landing,f.samples.map{$0.y}.max()!)
+    precondition(lob.result=="In" && abs(f.landing.x)<3 && abs(f.landing.z+10.35)<0.15)
+    precondition(f.samples.first{$0.z <= -4}!.y>3.2)
+}
+for depth:Float in [1,4,8,12,15] {
+    for power:Float in [0,1] {
+        let f=Flight(V(4,0.5,depth),V(-2.85,0,-10.35),.lob,power,0)
+        precondition(f.net==0 && abs(f.landing.z+10.35)<0.15 && f.samples.first{$0.z <= -4}!.y>3.2)
+    }
+}
+net.setup();net.rally=4;net.players[1].pos=V(0,0,-3.6);net.aiRush=true
+net.send(0,V(0,1,11),V(0,0,-10.35),.lob,0,0)
+precondition(!net.aiRush && net.plan!.tick>net.flight!.first)
+for _ in 0..<240 {net.step()}
+precondition(net.players[1].pos.z < -7)
+for point in 0...1 {
+    net.setup();net.rally=4;net.score.point=[point,0]
+    net.recoverAI(4,true)
+    if point==1 {precondition(net.aiRush);net.rally+=2;net.recoverAI(4,true)}
+    precondition(!net.aiRush)
+    net.rally+=2;net.recoverAI(6,false);precondition(!net.aiRush)
+    net.rally+=2;net.recoverAI(6,false);precondition(net.aiRush)
+}
+print("Lob clearance, retreat and re-approach passed")

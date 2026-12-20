@@ -264,7 +264,7 @@ final class Racket {
             return
         }
         if playing,g.state == .live,g.wantsInput,g.release != nil,stamp<coolUntil-0.30,
-           let side=g.forehand,hasScreen,g.queued != .slice {
+           let side=g.forehand,hasScreen,g.queued != .slice,g.queued != .lob {
             let follow=window.read(stamp,screen.normal,side,speed,servePeak)
             if follow.cut && follow.forehand==side {
                 g.queued = .slice;g.spinEstimate=Stroke.slice.spin*(0.48+0.6*g.power)
@@ -313,7 +313,7 @@ final class Racket {
         let height=wrist.map{(p.center.y-$0.y)/base.width} ?? 0
         let face=hasScreen && screen.normal.z>0.38 ? -screen.normal:screen.normal
         let lift=limit((hasScreen ? face.y*0.85:roll.x*0.65+roll.z*sign*0.55)+height*0.45,-1,1)
-        let shot:Stroke=serving ? .serve:gesture.cut ? .slice:lift>0.65 ? .lob:lift>0.15 ? .top:lift < -0.55 ? .drop:lift < -0.18 ? .slice:.drive
+        let shot:Stroke=serving ? .serve:gesture.cut ? .slice:lift>0.52 ? .lob:lift>0.15 ? .top:lift < -0.55 ? .drop:lift < -0.18 ? .slice:.drive
         let side=serving || gesture.forehand
         let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+(hasScreen ? face.x*sign*0.84:roll.y*0.72)+(p.tilt-base.tilt)*0.4,-1,1)
         let aim=V(aimX,0,lift*0.25)

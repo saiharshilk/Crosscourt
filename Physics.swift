@@ -43,7 +43,8 @@ struct Flight {
         case .serve:pace=30+power*14
         case .top:pace=20+power*9
         case .slice:pace=17+power*6
-        case .lob:pace=12+power*3
+        // Scale pace with distance so even a short lob volley climbs over a net player.
+        case .lob:pace=d/limit(2.15-0.023*d-0.08*limit(power),1.45,1.9)
         case .drop:pace=10
         case .volley:pace=18+power*6
         case .overhead:pace=28+power*8

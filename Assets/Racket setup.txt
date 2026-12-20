@@ -25,3 +25,5 @@ The app uses in-memory frames for the live inset and pose detection on the Mac. 
 
 Safari motion permissions  https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent/requestPermission_static
 Apple certificate settings  https://support.apple.com/en-us/102390
+
+Lob   On a rally ball or volley, open the racket face upward and lift gently through contact. The game aims deep inside the baseline. In keyboard mode tap L.
