@@ -1,4 +1,4 @@
-"""Extract lower-body curves from the Caldas tennis BVH captures. Run from Source."""
+"""Extract leg curves and fit torso movement from the Caldas tennis BVH captures. Run from Source."""
 import json, subprocess
 from pathlib import Path
 import numpy as np
@@ -68,7 +68,26 @@ def strokes(name):
     keys=np.stack(curves,axis=1)
     median=smooth(np.median([keys[i-80:i+81] for i in peaks],axis=0))
     print(name,len(peaks),'strokes',median.min(0).round(3),median.max(0).round(3))
-    return median.round(5).tolist()
+    # Learn trunk sway and forward hinge relative to the rotating shoulders.
+    # Fit a smooth phase function across swings, downweighting outlying takes.
+    side=pose['RightShoulder']-pose['LeftShoulder']
+    side[:,1]=0
+    side/=np.linalg.norm(side,axis=1,keepdims=True)
+    forward=np.cross([0,1,0],side)
+    spine=pose['Neck']-pose['Hips']
+    spine*=.526/np.linalg.norm(spine,axis=1,keepdims=True)
+    lean=np.column_stack([(spine*axis).sum(axis=1) for axis in [side,forward]])
+    y=np.vstack([lean[i-80:i+81] for i in peaks])
+    phase=np.linspace(-.8,.8,161)
+    basis=np.exp(-.5*((phase[:,None]-phase[::10])/.105)**2)
+    X=np.tile(basis,(len(peaks),1))
+    weights=np.ones((len(y),1))
+    for _ in range(5):
+        coef=np.linalg.solve(X.T@(weights*X)+.12*np.eye(X.shape[1]),X.T@(weights*y))
+        weights=.04/np.maximum(.04,np.linalg.norm(X@coef-y,axis=1,keepdims=True))
+    pred=basis@coef
+    print('Trunk metres at load, contact, finish',pred[[45,80,115]].round(3))
+    return np.column_stack([median,pred]).round(5).tolist()
 
 if __name__=='__main__':
     data=[strokes('adorozco_Derecha'),strokes('adorozco_Reves_14seg')]

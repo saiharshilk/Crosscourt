@@ -21,6 +21,13 @@ names=['Hips','Lumbar','Waist','Ribs','Chest','Neck','Head']+[k+'.'+s for s in [
 def build(other):
  global vs,fs,ws,cs,ts
  v,faces,j,raw=body(other)
+ # Shape the torso and the clothing guide together, tapering into the neck and arms.
+ x,y,z=v.T
+ trunk=np.clip((.31-np.abs(x))/.105,0,1)
+ chest=trunk*np.exp(-((y-1.405)/.139)**2)
+ x*=1+.054*chest
+ z-=.012*chest*np.clip(-z/.09,0,1)
+ z-=.019*trunk*np.exp(-((y-.99)/.108)**2)*np.clip(z/.11,0,1)
  weights=[defaultdict(float) for _ in v]
  for bone,pairs in raw.items():
   for i,w in pairs:weights[i][label(bone)]+=w
@@ -87,7 +94,7 @@ def build(other):
  def sleeve(p):return abs(p[0])*.66+(1.49-p[1])*.75-.315
  def shirt(p):
   x,y,z=p
-  return min(y-.967,1.583-y-.025*max(0,-z*8),max(.21-abs(x),-sleeve(p)))
+  return min(y-1.021,1.583-y-.025*max(0,-z*8),max(.21-abs(x),-sleeve(p)))
  def shorts(p):return min(p[1]-.73,1.105-p[1],.23-abs(p[0]))
  def under(p):
   x,y,z=p
@@ -232,6 +239,8 @@ def build(other):
       if not arm:
        extra+=.0035*sin(81*y+14*abs(x)+1.5*sin(x*35))*math.exp(-((y-1.14)/.17)**2)
       q=p+dir*extra
+      # Bridge the hollow above the waistband instead of tracing the lower back.
+      q[2]+=.018*math.exp(-((y-1.17)/.12)**2)*max(0,min(1,z/.09))
       if y<1.23 and abs(x)<.22:q[0]*=1.015
       if y<1.07:q[1]+=.007*cos(23*x+17*z)
       col=fabric

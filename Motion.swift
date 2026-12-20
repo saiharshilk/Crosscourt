@@ -14,6 +14,24 @@ struct Pose {
     mutating func blend(_ b:Pose,_ f:Float) {
         for j in Joint.allCases { self[j]=mix(self[j],b[j],f) }
     }
+    // Rebuild a neutral spine after blending. Keep the hinge at the hips,
+    // preserve shoulder rotation and leave both grips and planted feet alone.
+    mutating func balanceTorso(_ freedom:Float) {
+        let base=self[.pelvis]
+        let original=self[.neck]-base
+        let lean=V(original.x,0,original.z)
+        let length=simd_length(lean)
+        let allowance:Float=0.096+0.108*freedom
+        let slope=lean*min(1,allowance/max(0.001,length))
+        let trunk=simd_normalize(V(slope.x,max(0.46,original.y),slope.z))*0.526
+        let shift=trunk-original
+        self[.neck]=base+trunk
+        self[.head]=self[.neck]+V(trunk.x*0.17,0.235,trunk.z*0.17)
+        for (shoulder,elbow) in [(Joint.LShoulder,Joint.LElbow),(.RShoulder,.RElbow)] {
+            self[shoulder]+=shift
+            self[elbow]+=shift*0.46
+        }
+    }
     mutating func mirror() {
         for j in Joint.allCases {self[j].x *= -1}
         for i in 3...9 {joints.swapAt(i,i+7)}
@@ -55,6 +73,24 @@ struct Motion {
         func curve(_ n:Int)->Float {
             let a=samples[i][n]
             return a+(samples[i+1][n]-a)*(x-Float(i))
+        }
+        // Reorient the fitted Caldas trunk path into this player's unit turn.
+        // Preserve hand targets and share the change with the elbow.
+        var side=p[.RShoulder]-p[.LShoulder]
+        side.y=0
+        side=simd_normalize(side)
+        let forward=simd_cross(V(0,1,0),side)
+        let lean=side*curve(6)+forward*curve(7)
+        var delta=lean-(p[.neck]-p[.pelvis])
+        delta.y=0
+        delta*=fade*0.48
+        p[.neck]+=delta
+        p[.head]+=delta
+        let bank=simd_dot(delta,side)*0.36
+        for (sh,el,sign) in [(Joint.LShoulder,Joint.LElbow,Float(1)),(.RShoulder,.RElbow,-1)] {
+            let offset=delta+V(0,bank*sign,0)
+            p[sh]+=offset
+            p[el]+=offset*0.46
         }
         let pressure=limit(curve(1),-0.13,0.13)
         let height=limit(0.88+(curve(0)-0.79)*0.73,0.74,0.96)
@@ -279,6 +315,8 @@ struct Athlete {
             }
             p.blend(a,ease(weight))
         }
+        let extensionWeight:Float = clip==6 ? 1:0.60
+        p.balanceTorso(max(run*0.65,extensionWeight*ease(weight)))
         return p
     }
 }

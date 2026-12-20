@@ -114,6 +114,17 @@ func capture(_ folder:String) {
         }
         return
     }
+    if CommandLine.arguments.contains("--posture") {
+        game.reset(.practice)
+        let origin=V(0,0,12)
+        for (n,item) in [(0,Float(0)),(1,0),(2,-0.32),(2,0),(3,0),(6,0),(7,0)].enumerated() {
+            let (clip,t)=item
+            game.players[0]=Athlete(pos:origin,clip:clip,time:t,weight:clip==0 ? 0:1)
+            game.ball=origin+V(0,1,-9)
+            for view in ["Side","Back"] {snap("Player\(n)"+view,false,540,740)}
+        }
+        return
+    }
     if CommandLine.arguments.contains("--players") {
         for view in ["Front","Back"] {snap("Player"+view,false,720,980)}
         game.reset(.practice)

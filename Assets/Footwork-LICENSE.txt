@@ -6,6 +6,7 @@ https://github.com/jdpulgarin/Tennis-MoCap/tree/9af88bb4df4e78b22127719744fdca99
 Source files data/adorozco_Derecha.bvh and data/adorozco_Reves_14seg.bvh.
 Changes include forward kinematics, smoothing, stroke alignment and median
 extraction of hip height, lateral loading, ankle lift and knee flexion.
+Additional channels fit trunk sway and hinge using robust radial basis regression.
 The derived curves are shared under the same license.
 Pulgarin-Giraldo J.D., Alvarez-Meza A.M., Melo-Betancourt L.G.,
 Ramos-Bermudez S., Castellanos-Dominguez G. (2017).

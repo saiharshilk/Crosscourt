@@ -48,3 +48,11 @@ The runtime steers the recorded stride along the player's path and blends brakin
 Press 5 for repeated volleys. In an exhibition with phone auto movement, press E to approach the net after your shot and E again to restore baseline recovery. Keyboard players move in with W. The phone volley uses a shorter wrist arc and accepts earlier preparation. The return of serve must still bounce.
 
 For a 60 fps preview, use the capture command above with --net-video instead of --stroke-video and -framerate 60. This uses simulated phone shots.
+
+## Player posture
+
+The Blender player bake reshapes the upper torso and waistband and bridges the shirt across the lower back. Rebuild both player meshes and Players.blend with the atelier.py command from rebuild.sh followed by -- --players-only.
+
+Run python3 Art/footwork.py from Source to refit the final two channels of footwork.json. The inputs are 11 forehand and 6 backhand windows from the Caldas recordings, aligned to peak right wrist speed. A robust radial basis regression fits hip-to-neck displacement in the rotating shoulder frame. It is a phase model for these recordings, with no inference service or live video input. Motion.swift blends the curves at load and constrains spine length after pose interpolation. The stance uses a hip hinge informed by [The Athletic Ready Position](https://faulttoleranttennis.com/the-athletic-ready-position/).
+
+Use --capture with an existing directory and --posture to render the stance, split, preparation and contact poses from behind and alongside the court.

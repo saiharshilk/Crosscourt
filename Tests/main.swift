@@ -193,3 +193,16 @@ for point in 0...1 {
     net.rally+=2;net.recoverAI(6,false);precondition(net.aiRush)
 }
 print("Lob clearance, retreat and re-approach passed")
+
+for clip in 1...7 {
+    for frame in -30...30 {
+        let t=Float(frame)/60
+        let original=m.sample(clip,t)
+        var p=original
+        p.balanceTorso(clip==6 ? 1:0.6)
+        precondition(abs(simd_distance(p[.pelvis],p[.neck])-0.526)<0.001)
+        precondition(p.sweet == original.sweet && p[.RHand] == original[.RHand])
+        precondition(p[.LAnkle] == original[.LAnkle] && p[.RAnkle] == original[.RAnkle])
+    }
+}
+print("Torso length, feet and grip passed for 427 poses")
