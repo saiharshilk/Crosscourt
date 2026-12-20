@@ -74,3 +74,13 @@ Run `python3 Art/racket.py` from Source using NumPy, c3d 0.6.0 and curl. The bak
 Motion.swift applies the baked data to forehand, two-handed backhand and both volley animations at load. The backhand volley and slice share track 5, so the slice also uses its motion. The one-handed groundstroke and serve retain the Caldas wrist reconstruction. The remaining Caldas keys provide preparation and recovery outside the recorded intervals. The authored impact position remains fixed for gameplay. The recorded face rotates with the contact height adjustment. In phone mode the live face has full control in setup and a 25% blend during the fully tracked portion of a swing.
 
 Use --racket-video in the stroke-video command for the four optical tracks in half-speed review. This is a scripted visual review. The incoming and outgoing ball arcs in the review are illustrative.
+
+## Serve and single-hand update
+
+Run `python3 Art/serve.py` from Source with NumPy, SciPy and curl. This loads the [Bath dataset](https://doi.org/10.15125/BATH-01454) into memory and writes Assets/serve.json. The [capture method](https://www.mdpi.com/2504-4990/7/4/118) describes two rim markers and one at the base of the racket head. The MAT file has numeric trajectories without text labels. Their triangle dimensions, velocity and relative rigidity identify the first three channels. The waist reference, grip offset and impact frame 259 are estimates. A fixed hand-to-frame offset converts the triangle to a pose for the virtual racket.
+
+The serve supersedes the previous wrist reconstruction during the recorded stroke. The optical weight rises from zero at −0.83 s to full at −0.57 s, then tapers from about +0.143 s through +0.228 s. The remaining follow-through and recovery use the arm animation. Clip 6 is also used for overheads. The game upsamples the body at load to match the 180 Hz racket clip. The rendering loop still interpolates two neighboring samples.
+
+Track 4 uses seven Caldas separated-hand backhand takes. Its wrist reconstruction now fits a proper rotation matrix for both racket axes together. This is an inferred path and the hand spacing is a proxy for grip. No direct one-handed groundstroke racket data were used.
+
+Use --serve-review with -framerate 60 in the capture command for a one-third-speed serve and one-handed backhand preview with illustrative ball arcs.

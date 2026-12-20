@@ -70,7 +70,7 @@ for i in 0..<120 {
 }
 for track in 1...m.poses.count {
     for index in m.poses[track-1].indices {
-        let at=m.starts[track-1]+Float(index)/60
+        let at=m.starts[track-1]+Float(index)/Motion.rate(track)
         let player=Athlete(clip:track,time:at,weight:1)
         let pose=player.pose(m,at)
         precondition(pose.joints.allSatisfy{simd_length($0).isFinite})
@@ -263,3 +263,34 @@ for k in [2,3,5,7] {
     print("Racket steps",k,maxRoll,maxShaft)
     precondition(maxRoll<(k>=5 ? 0.35:0.72) && maxShaft<0.72)
 }
+
+for k in [6,4] {
+    var prior=V.zero,last=V.zero
+    for n in -48...30 {
+        let p=m.sample(k,Float(n)/60)
+        let shaft=simd_normalize(p[.racketTip]-p[.RHand])
+        let z=V(0,0,1)+p.faceOffset
+        let normal=simd_normalize(z-shaft*simd_dot(z,shaft))
+        let step=acos(limit(simd_dot(prior,shaft),-1,1))
+        let roll=acos(min(1,abs(simd_dot(last,normal))))
+        if n > -48 {
+            precondition(step < (k==6 ? 0.80:0.5) && roll < (k==6 ? 1:0.5))
+        }
+        if k==6 && n==12 {precondition(shaft.y < -0.8)}
+        if k==4 {precondition(p.markerWeight==0)}
+        if k==6 && n == -8 {precondition(shaft.y < -0.9 && p.markerWeight==1)}
+        if k==6 && n==0 {precondition(shaft.y>0.95 && normal.z>0.95 && p.markerWeight==1)}
+        precondition(normal.x.isFinite)
+        prior=shaft;last=normal
+    }
+}
+
+let serveKeys=m.poses[5]
+precondition(serveKeys.count==3*(source.motions["06_serve_flat"]!.frames.count-1)+1)
+for n in -32...35 {
+    let p=m.sample(6,Float(n)/180)
+    let dir=simd_normalize(p[.racketTip]-p[.RHand])
+    let next=m.sample(6,Float(n+1)/180)
+    precondition(simd_dot(dir,simd_normalize(next[.racketTip]-next[.RHand]))>0.93)
+}
+print("Serve drop, overhead contact, follow-through and one-hand wrist continuity passed")

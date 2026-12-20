@@ -51,6 +51,7 @@ struct Motion {
     struct Track:Decodable {var frames:[Frame]}
     struct Pack:Decodable {var motions:[String:Track]}
     let steps:[[[Float]]]
+    static func rate(_ track:Int)->Float {track==6 ? 180:60}
     var poses=[[Pose]](), starts=[Float]()
     init(_ url:URL) {
         let data=try! JSONDecoder().decode(Pack.self,from:Data(contentsOf:url))
@@ -58,7 +59,9 @@ struct Motion {
         let captureURL=url.deletingLastPathComponent().appendingPathComponent("footwork.json")
         let curves=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:captureURL))
         let racketURL=url.deletingLastPathComponent().appendingPathComponent("racket.json")
-        let rackets=try! JSONDecoder().decode([String:[[Float]]].self,from:Data(contentsOf:racketURL))
+        var rackets=try! JSONDecoder().decode([String:[[Float]]].self,from:Data(contentsOf:racketURL))
+        let serveURL=url.deletingLastPathComponent().appendingPathComponent("serve.json")
+        rackets["6"]=try! JSONDecoder().decode([[Float]].self,from:Data(contentsOf:serveURL))
         let armURL=url.deletingLastPathComponent().appendingPathComponent("arms.json")
         let arms=try! JSONDecoder().decode([String:[[Float]]].self,from:Data(contentsOf:armURL))
         for key in data.motions.keys.sorted() {
@@ -80,15 +83,26 @@ struct Motion {
                 return p
             }
             if let rows=rackets[String(track)] {
-                Self.racket(&trackPoses,track,frames,rows)
+                // Keep the native 180 Hz racket drop and pronation. Upsample
+                // the body once, not on every call to the animation sampler.
+                if track==6 {
+                    let body=trackPoses
+                    trackPoses=(0...3*(body.count-1)).map { n in
+                        var p=body[n/3]
+                        if n%3 != 0 {p.blend(body[n/3+1],Float(n%3)/3)}
+                        return p
+                    }
+                }
+                precondition(trackPoses.count==rows.count)
+                Self.racket(&trackPoses,track,frames[0].t,rows)
             }
             poses.append(trackPoses)
         }
     }
     // Fit the measured grip path to the rig while retaining the gameplay
     // sweet spot. The string plane remains measured even on the impact frame.
-    static func racket(_ poses:inout [Pose],_ k:Int,_ frames:[Frame],_ rows:[[Float]]) {
-        let zero=frames.firstIndex{abs($0.t)<0.001}!
+    static func racket(_ poses:inout [Pose],_ k:Int,_ start:Float,_ rows:[[Float]]) {
+        let zero=Int((-start*rate(k)).rounded())
         func v(_ i:Int,_ j:Int)->V {V(rows[i][j],rows[i][j+1],rows[i][j+2])}
         let anchor=poses[zero]
         let translation=anchor[.RHand]-anchor[.pelvis]-v(zero,0)
@@ -98,7 +112,7 @@ struct Motion {
             let w=rows[i][9]
             if w==0 {continue}
             var p=poses[i]
-            let pin=1-ease(abs(frames[i].t)/0.18)
+            let pin=1-ease(abs(Float(i-zero))/rate(k)/0.18)
             let grip=p[.pelvis]+v(i,0)+translation*pin
             let shift=(grip-p[.RHand])*(0.68*w)
             p[.RHand]+=shift
@@ -158,6 +172,12 @@ struct Motion {
         let trust=limit(0.48+0.30*simd_dot(authored,measured),0.15,0.68)
         let shaft=simd_normalize(mix(authored,measured,free*trust))
         p.faceOffset=(-vector(15)-V(0,0,1))*(free*0.42)
+        if k==4 {
+            // Rotate the reconstructed plane along with the constrained shaft.
+            let correction=simd_quatf(from:simd_normalize(measured),to:shaft)
+            let plane=correction.act(-vector(15))
+            p.faceOffset=(plane-V(0,0,1))*(fade*0.72)
+        }
         for (s,e,h,n) in [(Joint.RShoulder,Joint.RElbow,Joint.RHand,0),(.LShoulder,.LElbow,.LHand,6)] {
             let toss=h == .LHand && k==6
             let influence=toss ? fade*ease((t+0.95)/0.27):fade
@@ -235,7 +255,7 @@ struct Motion {
     }
     func sample(_ k:Int,_ t:Float)->Pose {
         let rows=poses[k-1]
-        let n=limit((t-starts[k-1])*60,0,Float(rows.count-1))
+        let n=limit((t-starts[k-1])*Self.rate(k),0,Float(rows.count-1))
         let i=Int(n)
         var p=rows[i]
         if i+1<rows.count { p.blend(rows[i+1],n-Float(i)) }

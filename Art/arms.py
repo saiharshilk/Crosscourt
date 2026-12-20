@@ -54,6 +54,19 @@ def bake(track,frames):
         sampled=np.stack([np.interp(t*100,moments,c) for c in avg.T],axis=1)
         return unit(act(body,sampled))
     result=[consensus([d[i+moments] for i in peaks]) for d in dirs]
+    if track==4:
+        # Preserve the twist/shaft relationship across all separated-hand
+        # takes. Fit a single proper relative rotation rather than averaging
+        # the shaft and face independently.
+        rotations=np.mean([wrist[i+moments]@wrist[i].T for i in peaks],axis=0)
+        filtered=smooth(rotations.reshape(len(moments),9))
+        path=np.stack([np.interp(t*100,moments,c) for c in filtered.T],axis=1)
+        u,_,vt=np.linalg.svd(path.reshape(-1,3,3))
+        u[:,:,2]*=np.linalg.det(u@vt)[:,None]
+        twist=body@(u@vt)@body[impact].T
+        twist=twist@twist[impact].T
+        result.extend([act(twist,shaft),act(twist,face)])
+        return np.column_stack(result).round(5).tolist()
     for axis in (shaft,face):
         result.append(consensus([act(wrist[i+moments],wrist[i].T@body[impact].T@axis) for i in peaks]))
     print(name,peaks,'shaft at -0.2, 0, 0.2 and 0.4 s',result[4][impact+np.array([-12,0,12,24])].round(2))

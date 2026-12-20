@@ -24,7 +24,7 @@ func capture(_ folder:String) {
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
         let stream=name=="StrokeVideo" || name=="RallyVideo"
-        venue.draw(game,name=="RallyVideo" ? 1/60:stream ? 1/30:name.hasPrefix("play") ? 1/60:1,hud.racket)
+        venue.draw(game,name=="RallyVideo" ? 1/60:stream && CommandLine.arguments.contains("--serve-review") ? 1/180:stream ? 1/30:name.hasPrefix("play") ? 1/60:1,hud.racket)
         if name.hasPrefix("Stroke") {
             let target=game.players[0].pos+V(0,1.22,0)
             venue.camera.simdPosition=target+V(2.8,0.39,4.3)
@@ -93,23 +93,27 @@ func capture(_ folder:String) {
         return
     }
     let racketVideo=CommandLine.arguments.contains("--racket-video")
-    if racketVideo || CommandLine.arguments.contains("--arms-video") {
+    let serveReview=CommandLine.arguments.contains("--serve-review")
+    if serveReview || racketVideo || CommandLine.arguments.contains("--arms-video") {
         game.reset(.practice)
         let origin=V(0,0,12.4)
-        for clip in (racketVideo ? [2,3,7,5]:[2,3,4,6]) {
+        for clip in (serveReview ? [6,4]:racketVideo ? [2,3,7,5]:[2,3,4,6]) {
             let impact=game.m.sample(clip,0).sweet
             game.state = .result;game.timer=3
             game.players[0]=Athlete(pos:origin,clip:clip,time:-1,weight:1)
-            for frame in -60...60 {
+            let rate=serveReview ? 180:60
+            for frame in -rate...rate {
                 autoreleasepool {
-                    let t=Float(frame)/60
+                    let t=Float(frame)/Float(rate)
+                    if serveReview {game.players[0].time=t}
                     game.ball=origin+impact+V(-impact.x*abs(t)*1.5,(t<0 ? 2:clip==6 ? -2:4)*t-4.9*t*t,-abs(t)*18)
                     if clip==6 && t<0 {
                         let u=limit((t+0.95)/0.95)
                         game.ball=origin+mix(game.m.sample(6,min(t,-0.95))[.LHand],impact,u)+V(0,4.43*u*(1-u),0)
                     }
                     snap("StrokeVideo",false,960,800)
-                    for _ in 0..<4 {game.step()}
+                    let ticks=(frame+rate)*240/rate
+                    for _ in ticks..<((frame+rate+1)*240/rate) {game.step()}
                 }
             }
         }
@@ -308,9 +312,9 @@ func capture(_ folder:String) {
         for k in 1...8 {
             var a=Athlete(pos:V(0,0,12.5),clip:k,weight:1)
             let m=game.m
-            for frame in stride(from:0,to:m.poses[k-1].count,by:4) {
+            for frame in stride(from:0,to:m.poses[k-1].count,by:k==6 ? 12:4) {
                 autoreleasepool {
-                    a.time=m.starts[k-1]+Float(frame)/60
+                    a.time=m.starts[k-1]+Float(frame)/Motion.rate(k)
                     game.players[0]=a
                     game.ball=V(0,1,-11)
                     snap("pose-\(k)-\(frame)",false,512,320)

@@ -36,3 +36,14 @@ Player 2, with ball: forehand s7, backhand s10, forehand volley s7,
 backhand volley s1. The seven Vicon racket markers were fitted to a rigid
 frame and resampled with grip positions relative to the pelvis.
 This separate data source has its own terms at https://tennisdb.cs.pollub.pl/.
+
+serve.json • CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Durlind, G., Martinez-Hernandez, U., Assaf, T. (2025). Dataset for
+"Exploratory Proof-of-Concept: Predicting the Outcome of Tennis Serves
+Using Motion Capture and Deep Learning". University of Bath Research
+Data Archive. https://doi.org/10.15125/BATH-01454
+Trial 4D_173.mat. Changes include selecting three racket trajectories,
+reconstructing the grip and string plane, transforming to court space,
+aligning to estimated impact and tapering the animation.
+The one-handed backhand in arms.json uses a new rotation fit across
+seven astrejos_Reves wrist recordings under the Caldas terms above.
