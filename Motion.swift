@@ -6,12 +6,14 @@ enum Joint:Int, CaseIterable {
 }
 struct Pose {
     var joints:[V]
+    var faceOffset=V.zero
     subscript(j:Joint)->V {
         get { joints[j.rawValue] }
         set { joints[j.rawValue]=newValue }
     }
     var sweet:V { (self[.racketThroat]+self[.racketTip])*0.5 }
     mutating func blend(_ b:Pose,_ f:Float) {
+        faceOffset=mix(faceOffset,b.faceOffset,f)
         for j in Joint.allCases { self[j]=mix(self[j],b[j],f) }
     }
     // Rebuild a neutral spine after blending. Keep the hinge at the hips,
@@ -48,11 +50,14 @@ struct Motion {
         steps=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:url.deletingLastPathComponent().appendingPathComponent("steps.json")))
         let captureURL=url.deletingLastPathComponent().appendingPathComponent("footwork.json")
         let curves=try! JSONDecoder().decode([[[Float]]].self,from:Data(contentsOf:captureURL))
+        let armURL=url.deletingLastPathComponent().appendingPathComponent("arms.json")
+        let arms=try! JSONDecoder().decode([String:[[Float]]].self,from:Data(contentsOf:armURL))
         for key in data.motions.keys.sorted() {
             let frames=data.motions[key]!.frames
             starts.append(frames.first!.t)
             let track=poses.count+1
-            poses.append(frames.map{ frame in
+            let capture=arms[String(track)]
+            poses.append(frames.enumerated().map{ index, frame in
                 var p=Pose(joints:Joint.allCases.map{ j in
                     let v=frame.joints[String(describing:j)]!
                     return V(v[0],v[2],-v[1])
@@ -60,8 +65,48 @@ struct Motion {
                 if (2...4).contains(track) {
                     Self.retarget(&p,frame.t,curves[track==2 ? 0:1])
                 }
+                if let rows=capture {
+                    Self.arms(&p,track,frame.t,rows[index])
+                }
                 return p
             })
+        }
+    }
+    // Bake arm corrections once. At impact the existing collision and grip
+    // keys win. The captured elbow plane continues through that constraint.
+    static func arms(_ p:inout Pose,_ k:Int,_ t:Float,_ row:[Float]) {
+        let fade=ease((t+1.12)/0.38)*ease((0.8-t)/0.32)
+        guard fade>0 else {return}
+        func vector(_ n:Int)->V { V(row[n],row[n+1],row[n+2]) }
+        let free=fade*ease(abs(t)/0.115)
+        let authored=simd_normalize(p[.racketTip]-p[.RHand])
+        let measured=vector(12)
+        // Cap uncertain wrist frames where the virtual mount opposes the grip.
+        let trust=limit(0.48+0.30*simd_dot(authored,measured),0.15,0.68)
+        let shaft=simd_normalize(mix(authored,measured,free*trust))
+        p.faceOffset=(-vector(15)-V(0,0,1))*(free*0.42)
+        for (s,e,h,n) in [(Joint.RShoulder,Joint.RElbow,Joint.RHand,0),(.LShoulder,.LElbow,.LHand,6)] {
+            let toss=h == .LHand && k==6
+            let influence=toss ? fade*ease((t+0.95)/0.27):fade
+            let elbow=p[s]+vector(n)*0.31
+            let hand=elbow+vector(n+3)*0.32
+            let amount=h == .RHand ? free : influence
+            p[h]=mix(p[h],hand,amount*0.56)
+            if k==3 && h == .LHand {
+                p[h]=mix(p[h],p[.RHand]+shaft*0.10,influence)
+            }
+            // Solve the elbow against the retained hand target.
+            let ray=p[h]-p[s], length=max(0.001,simd_length(ray))
+            let axis=ray/length, pole=mix(p[e],elbow,0.63)-p[s]
+            let across=pole-axis*simd_dot(axis,pole)
+            let along=0.5*(length-0.0063/length)
+            let height=sqrt(max(0,0.31*0.31-along*along))
+            let solved=p[s]+axis*along+across*(height/max(0.03,simd_length(across)))
+            p[e]=mix(p[e],solved,influence*0.74)
+        }
+        if free>0 {
+            p[.racketThroat]=p[.RHand]+shaft*0.33
+            p[.racketTip]=p[.RHand]+shaft*0.64
         }
     }
     // Resample the 100 Hz capture once at load. Retain the authored reach
@@ -314,6 +359,13 @@ struct Athlete {
                 }
             }
             p.blend(a,ease(weight))
+            if clip==3 && time>0.28 && !cancelled {
+                let grip=p[.RHand]+simd_normalize(p[.racketTip]-p[.RHand])*0.10
+                let keep=ease((0.66-time)/0.18)*ease(weight/0.58)
+                let shift=(grip-p[.LHand])*keep
+                p[.LHand]+=shift
+                p[.LElbow]+=shift*0.5
+            }
         }
         let extensionWeight:Float = clip==6 ? 1:0.60
         p.balanceTorso(max(run*0.65,extensionWeight*ease(weight)))

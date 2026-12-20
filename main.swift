@@ -92,6 +92,28 @@ func capture(_ folder:String) {
         }
         return
     }
+    if CommandLine.arguments.contains("--arms-video") {
+        game.reset(.practice)
+        let origin=V(0,0,12.4)
+        for clip in [2,3,4,6] {
+            let impact=game.m.sample(clip,0).sweet
+            game.state = .result;game.timer=3
+            game.players[0]=Athlete(pos:origin,clip:clip,time:-1,weight:1)
+            for frame in -60...60 {
+                autoreleasepool {
+                    let t=Float(frame)/60
+                    game.ball=origin+impact+V(-impact.x*abs(t)*1.5,(t<0 ? 2:clip==6 ? -2:4)*t-4.9*t*t,-abs(t)*18)
+                    if clip==6 && t<0 {
+                        let u=limit((t+0.95)/0.95)
+                        game.ball=origin+mix(game.m.sample(6,min(t,-0.95))[.LHand],impact,u)+V(0,4.43*u*(1-u),0)
+                    }
+                    snap("StrokeVideo",false,960,800)
+                    for _ in 0..<4 {game.step()}
+                }
+            }
+        }
+        return
+    }
     if CommandLine.arguments.contains("--stroke-video") {
         game.reset(.practice)
         for clip in [2,3,6] {

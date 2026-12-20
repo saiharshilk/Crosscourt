@@ -56,3 +56,11 @@ The Blender player bake reshapes the upper torso and waistband and bridges the s
 Run python3 Art/footwork.py from Source to refit the final two channels of footwork.json. The inputs are 11 forehand and 6 backhand windows from the Caldas recordings, aligned to peak right wrist speed. A robust radial basis regression fits hip-to-neck displacement in the rotating shoulder frame. It is a phase model for these recordings, with no inference service or live video input. Motion.swift blends the curves at load and constrains spine length after pose interpolation. The stance uses a hip hinge informed by [The Athletic Ready Position](https://faulttoleranttennis.com/the-athletic-ready-position/).
 
 Use --capture with an existing directory and --posture to render the stance, split, preparation and contact poses from behind and alongside the court.
+
+## Arm follow-through and recovery
+
+From Source, run `python3 Art/arms.py` with NumPy and curl to regenerate Assets/arms.json. Use the pinned [Caldas capture files](https://github.com/jdpulgarin/Tennis-MoCap/tree/9af88bb4df4e78b22127719744fdca993ced2733/data) and keep the accompanying Footwork-LICENSE.txt. The bake uses six forehands, four close-grip backhands, seven separated-hand backhands and five serves. The two backhand groups were selected by wrist spacing. The capture labels do not specify grip.
+
+Each frame stores six directions in game coordinates. The first four describe the upper arms and forearms. The last two describe a virtual racket calibrated to the impact shaft and string plane, rotated by the captured right wrist relative to the shoulders. Timing is estimated from wrist speed and serve extension. The recordings have no separate racket or ball markers. Impact is constrained to the original shot and phone face input takes priority. The game blends the arm paths at load, then releases the support hand and fades into the moving ready pose.
+
+Use --arms-video in the stroke-video command above for a half-speed review of all four strokes through one second after contact.

@@ -206,3 +206,35 @@ for clip in 1...7 {
     }
 }
 print("Torso length, feet and grip passed for 427 poses")
+
+for k in [2,3,4,6] {
+    let game=Match(m)
+    game.state = .result;game.timer=2
+    game.players[0]=Athlete(clip:k,time:0,weight:1)
+    var previous=game.players[0].pose(m,0)
+    let frames=source.motions[source.motions.keys.sorted()[k-1]]!.frames
+    var changed:Float=0, peak:Float=0, angle:Float=0
+    for n in 1...60 {
+        for _ in 0..<4 {game.step()}
+        let a=game.players[0],p=a.pose(m,game.clock)
+        let shaft=simd_normalize(p[.racketTip]-p[.RHand])
+        let prior=simd_normalize(previous[.racketTip]-previous[.RHand])
+        if n>18 {
+            peak=max(peak,simd_distance(previous[.RHand],p[.RHand]))
+            angle=max(angle,acos(limit(simd_dot(shaft,prior),-1,1)))
+        }
+        if n<20 {
+            let frame=frames.first{abs($0.t-a.time)<0.001}!
+            let h=frame.joints["RHand"]!
+            changed=max(changed,simd_distance(p[.RHand],V(h[0],h[2],-h[1])))
+            if k==3 {precondition(simd_distance(p[.LHand],p[.RHand]+shaft*0.1)<0.005)}
+        }
+        if k==3 && n<=28 {precondition(simd_distance(p[.LHand],p[.RHand]+shaft*0.1)<0.005)}
+        previous=p
+    }
+    precondition(peak<0.07 && angle<0.30)
+    print("Recovery",k,changed,peak,angle)
+    precondition(changed>0.02 && game.players[0].weight==0)
+    let ready=Athlete().pose(m,game.clock)
+    precondition(simd_distance(previous.sweet,ready.sweet)<0.001)
+}

@@ -372,7 +372,12 @@ final class Match {
             if players[i].cancelled {players[i].weight=max(0,players[i].weight-4*dt)}
             else {players[i].time+=dt}
             players[i].split+=dt
-            if players[i].time>0.35 {players[i].weight=max(0,players[i].weight-dt*2.35)}
+            // Allow the racket to finish before easing into the split step.
+            let finish:Float = players[i].clip==6 ? 0.46:0.35
+            if players[i].time>finish {
+                let duration:Float = players[i].clip==6 ? 0.47:0.44
+                players[i].weight=max(0,players[i].weight-dt/duration)
+            }
         }
         if state == .over {return}
         if state == .result {

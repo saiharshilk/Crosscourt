@@ -4,11 +4,11 @@ from pathlib import Path
 import numpy as np
 
 REV='9af88bb4df4e78b22127719744fdca993ced2733'
-def load(name):
+def load(name, rotations=False):
     url=f'https://raw.githubusercontent.com/jdpulgarin/Tennis-MoCap/{REV}/data/{name}.bvh'
-    return decode(url,0.01,0.01)
+    return decode(url,0.01,0.01,rotations)
 
-def decode(url,interval,scale):
+def decode(url,interval,scale,rotations=False):
     raw=subprocess.check_output(['curl','-fsSL','--retry','2',url]).decode()
     hierarchy,frames=raw.split('MOTION')
     header,values=frames.split('Frame Time:')
@@ -38,7 +38,8 @@ def decode(url,interval,scale):
             mat=mat@r
         rot[joint]=mat if parent is None else rot[parent]@mat
     assert index==rows.shape[1]
-    return {k:v*scale for k,v in loc.items()}
+    positions={k:v*scale for k,v in loc.items()}
+    return (positions,rot) if rotations else positions
 
 def smooth(x):
     return np.stack([np.convolve(np.pad(v,4,mode='edge'),np.array([1,2,3,4,5,4,3,2,1])/25,'valid') for v in x.T],axis=1)
