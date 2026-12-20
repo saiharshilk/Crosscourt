@@ -3,6 +3,7 @@ import simd
 import AppKit
 
 final class Venue {
+    let pavilion=Pavilion()
     let grounds=Grounds(), air=Atmosphere()
     let scene=SCNScene(), camera=Node(), net=Node(), ball=Node(), shadow=Node(), marker=Node(), machine=Node()
     var athletes=[Player](), footShadows=[Node](), shadows=[Node](), crowd=[Node]()
@@ -27,9 +28,7 @@ final class Venue {
         let ring=SCNTorus(ringRadius:0.27,pipeRadius:0.016)
         let indicator=mat(0xe5ff77);indicator.lightingModel = .constant
         ring.firstMaterial=indicator;marker.add(ring)
-        machine.box(V(0,0.6,-11.62),V(0.67,1.2,0.75),navy,0.1)
-        machine.box(V(0,1.28,-11.62),V(0.82,0.39,0.85),teal,0.08)
-        machine.rod(V(0,1.31,-11.3),V(0,1.31,-11.04),0.15,navy)
+        buildFeeder()
         buildNet();grounds.install(root)
         for s:Float in [-1,1] {
             stands(V(s*11.8,0,0),-s*Float.pi/2,39.5)
@@ -72,17 +71,46 @@ final class Venue {
         for z in 0..<9 {frame.box(V(0,9.4,depth+Float(z)*0.23),V(width,0.19,0.15),0x20382b)}
         parent.addChildNode(frame.flattenedClone())
     }
+    func buildFeeder() {
+        let unit=Node()
+        let dark=0x24272a
+        unit.box(V(0,0.64,0),V(0.63,0.98,0.62),navy,0.085)
+        unit.box(V(0,1.17,0),V(0.79,0.19,0.78),0x27583f,0.06)
+        unit.box(V(0,1.26,0),V(0.83,0.038,0.82),0xe5e1cb,0.012)
+        unit.rod(V(0,0.95,0.27),V(0,0.95,0.36),0.144,0x89928b,24)
+        unit.rod(V(0,0.95,0.36),V(0,0.95,0.37),0.115,0x080f14,24)
+        for s:Float in [-1,1] {
+            unit.rod(V(s*0.26,0.145,0),V(s*0.37,0.145,0),0.145,dark,20)
+            unit.rod(V(s*0.37,0.145,0),V(s*0.38,0.145,0),0.074,0x89928b)
+        }
+        for j in 0..<5 {unit.box(V(0,0.36+Float(j)*0.056,0.312),V(0.38,0.024,0.01),dark)}
+        for j in 0..<8 {
+            let x=Float(j)*0.085-0.30
+            unit.oval(V(x,1.282+0.018*sin(Float(j)*4),0.24),V(repeating:0.042),0xd4e461,8)
+        }
+        machine.addChildNode(unit.flattenedClone())
+        machine.simdPosition=V(0,0,-11.62)
+    }
     func buildNet() {
         let mesh=map("net.png")
         mesh.diffuse.wrapS = .repeat;mesh.diffuse.wrapT = .repeat
         mesh.diffuse.contentsTransform=SCNMatrix4MakeScale(0.51,0.81,1)
+        // Keep the tape legible when only a few screen pixels wide.
+        let tape=mat(0xfaf9ef)
+        tape.emission.contents=color(0x979991)
+        mesh.shaderModifiers=[.fragment:"""
+        #pragma transparent
+        #pragma body
+        _output.color.a = min(1.0, _output.color.a*1.45+0.055);
+        """]
         for j in -10..<10 {
             let x=Float(j)*0.64, h=netHeight(x), h2=netHeight(x+0.64)
             net.plane(V(x+0.32,h/2,0),0.641,h,mesh)
-            net.rod(V(x,h,0),V(x+0.64,h2,0),0.029,white)
+            let band=net.box(V(x+0.32,(h+h2)/2-0.018,0),V(0.642,0.073,0.026),0xfaf9ef)
+            band.eulerAngles.z=CGFloat(atan2(h2-h,0.64))
             net.rod(V(x,0.023,0),V(x+0.64,0.023,0),0.018,navy)
         }
-        net.box(V(0,0.46,0),V(0.055,0.92,0.052),white)
+        net.box(V(0,0.46,0),V(0.055,0.92,0.052),0xfaf9ef)
         for x:Float in [-6.4,6.4] {
             net.rod(V(x,0,0),V(x,1.13,0),0.075,navy)
             net.rod(V(x,1.11,0),V(x,1.15,0),0.079,teal)
@@ -94,13 +122,29 @@ final class Venue {
     func stands(_ p:V,_ angle:Float,_ width:Float) {
         let stand=scene.rootNode.add(nil,p);stand.eulerAngles.y=CGFloat(angle)
         let n=Node()
+        if angle==0 {pavilion.install(stand)}
+        // Break up the dark fascia with alternating deep and pale blooms.
+        let garden=Node()
+        for side:Float in [-1,1] {
+            let x=width*side*0.386
+            let length=width*0.145
+            garden.box(V(x,2.77,-0.14),V(length,0.24,0.34),0x1e4232)
+            for i in 0..<Int(length*17) {
+                let t=Float(i)
+                let pos=V(x-length/2+t/17,2.91+0.046*sin(t*2.4),-0.15+0.092*cos(t*1.62))
+                garden.oval(pos,V(0.106,0.098,0.104),0x456634,6)
+                let flower=[0x976abd,0x7752a0,0xfff6ef,0xcbabd7,0x64348e][i%5]
+                garden.oval(pos+V(0,0.049,0.051),V(0.071,0.073,0.072),flower,7)
+            }
+        }
+        let planter=garden.flattenedClone();planter.castsShadow=false;stand.addChildNode(planter)
         n.box(V(0,1.33,-0.15),V(width,2.66,0.28),navy)
         stand.plane(V(0,1.33,0.01),width,2.66,map("banner.png",true))
         n.box(V(0,2.66,-0.11),V(width,0.055,0.28),teal)
         // Use local seating blocks so SceneKit can cull sections behind
         // the camera without submitting the entire side stand to Metal.
         let rows=(0..<7).map{_ in Node()}
-        var seed:UInt32=713
+        var seed:UInt32=p.x<0 ? 713:p.x>0 ? 1537:2131
         func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
         func batch() {
             for a in rows {
@@ -112,13 +156,26 @@ final class Venue {
             if j==2 || j==6 {batch()}
             let y=2.42+Float(j)*0.425,z = -1-Float(j)*0.81
             n.box(V(0,y-0.32,z),V(width,0.59,0.89),0x203e34)
+            for side:Float in [-1,1] {
+                let x=side*width*0.27
+                for k in 0...1 {
+                    let step=V(x,y-0.09-Float(k)*0.2125,z+Float(k)*0.405)
+                    n.box(step,V(1.12,0.21,0.41),0x586459)
+                    n.box(step+V(0,0.1,0.195),V(1.1,0.035,0.04),0xc8c5a7)
+                }
+                if j%2==0 {n.rod(V(x,y,z),V(x,y+0.87,z),0.032,0x89928b)}
+                if j<10 {n.rod(V(x,y+0.87,z),V(x,y+1.295,z-0.81),0.038,0x89928b)}
+            }
             if j==6 {
-                n.box(V(0,y+0.72,z+0.75),V(width,0.86,0.08),navy);continue
+                for side:Float in [-1,1] {
+                    n.box(V(side*width*0.394,y+0.72,z+0.75),V(width*0.212-0.42,0.86,0.08),navy)
+                }
+                n.box(V(0,y+0.72,z+0.75),V(width*0.54-1.16,0.86,0.08),navy);continue
             }
             for k in 0..<Int(width/0.57) {
                 let x=Float(k)*0.57-width/2+0.26
                 if abs(abs(x)-width*0.27)<0.61 {
-                    if j%2==0 {n.box(V(x,y,z+0.4),V(0.55,0.06,0.08),0x859086)}
+
                     continue
                 }
                 let a=rows[min(rows.count-1,(k+random(3))/(Int(width/0.57)/rows.count+1))]
@@ -150,6 +207,7 @@ final class Venue {
         stand.addChildNode(n.flattenedClone())
     }
     func draw(_ g:Match,_ delta:Float,_ r:Racket?=nil) {
+        pavilion.update(g)
         ball.isHidden=false;shadow.isHidden=false
         if let r=r,r.mirror {
             air.animate(g,scene:scene,lens:camera.camera!,dt:delta)

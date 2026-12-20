@@ -101,12 +101,12 @@ final class Atmosphere {
             sun.light!.shadowSampleCount=game.fast ? 4:12
             lens.bloomIntensity=game.fast ? 0:0.14
         }
-        sun.light!.color=NSColor(srgbRed:1,green:CGFloat(0.968-0.13*clear),blue:CGFloat(0.933-0.3*clear),alpha:1)
+        sun.light!.color=NSColor(srgbRed:1,green:CGFloat(0.978-0.082*clear),blue:CGFloat(0.96-0.205*clear),alpha:1)
         shafts.isHidden=game.fast || clear+mist < 0.02
         shafts.geometry!.firstMaterial!.setValue(SCNVector3(clear,mist,time),forKey:"aerosol")
-        sun.light!.intensity=CGFloat(365+clear*1320+mist*240-rain*160)
+        sun.light!.intensity=CGFloat(365+clear*1180+mist*240-rain*160)
         sun.light!.shadowColor=color(0x081225,CGFloat(0.15+clear*0.54+mist*0.19))
-        sky.light!.color=color(0xc2d8fa);sky.light!.intensity=CGFloat(306+state.y*205)
+        sky.light!.color=color(0xc2d8fa);sky.light!.intensity=CGFloat(398+state.y*144)
         scene.lightingEnvironment.intensity=CGFloat(0.68+0.16*state.y-0.14*rain)
         scene.fogColor=NSColor(srgbRed:CGFloat(0.69+clear*0.27-rain*0.28),green:CGFloat(0.75+clear*0.08-rain*0.26),blue:CGFloat(0.8-clear*0.13-rain*0.22),alpha:1)
         scene.fogStartDistance=CGFloat(16-10*mist);scene.fogEndDistance=CGFloat(179+clear*39-rain*64-mist*83)
@@ -159,7 +159,7 @@ final class Atmosphere {
     float b = 0.64*exp(-pow(abs((u+9.0)*0.42),2.0)) + 0.18*exp(-abs((u+5.2)*3.3)) + 0.14*exp(-abs((u+4.4)*1.8));
     float shift = sin(0.4*x + h + aerosol.z*0.51);
     float air = b*(0.78+0.14*shift) * (0.29+0.71*smoothstep(0.0,3.4,h)) * smoothstep(-19.0,-14.0,x);
-    float gain = (aerosol.x*0.029+aerosol.y*0.014)*air;
+    float gain = (aerosol.x*0.017+aerosol.y*0.014)*air;
     _output.color = float4(mix(float3(1.0,0.71,0.38),float3(0.91,0.95,1.0),aerosol.y)*gain,1.0);
     """
     private static let lawn="""
@@ -173,6 +173,15 @@ final class Atmosphere {
     float wet=conditions.y;
     float pool=smoothstep(0.57,0.93,cloud+0.10*sin(p.x*2.4+p.y*1.74));
     _surface.diffuse.rgb *= (0.79+0.21*smoothstep(0.17,0.7,cloud))*(1.0-0.34*wet);
+    // Vary the nap across mower passes. Preserve chalk and worn soil.
+    float3 lawnColor=_surface.diffuse.rgb;
+    float greenMask=smoothstep(0.01,0.085,lawnColor.g-lawnColor.r*0.82);
+    float turfMask=greenMask*(1.0-smoothstep(0.24,0.54,lawnColor.b));
+    float nap=tanh(12.0*sin(p.x*2.29));
+    float fleck=sin(p.x*13.8+p.y*8.1)*sin(p.y*16.1-p.x*6.9);
+    float border=smoothstep(5.44,5.54,abs(p.x));
+    float3 grass=lawnColor*float3(0.61,0.90,1.18)*(1.0+0.055*nap+0.036*fleck-0.12*border);
+    _surface.diffuse.rgb=mix(lawnColor,grass,turfMask);
     float rough = 0.5 - pool*0.28 + (_surface.roughness-0.7)*0.19;
     if (wet>0.01) {
         float2 tile = p*3.0;

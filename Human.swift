@@ -65,7 +65,22 @@ final class Human {
             cloth.shaderModifiers=[.surface:"""
             #pragma body
             float skin = smoothstep(0.48,0.52,_surface.diffuseTexcoord.x);
-            _surface.roughness = mix(0.84,0.56,skin);
+            _surface.roughness = mix(0.78,0.54,skin);
+            float grazing=1.0-saturate(dot(_surface.normal,_surface.view));
+            float edge=grazing*grazing;
+            _surface.emission.rgb+=float3(0.12,0.14,0.16)*edge*edge*grazing;
+            float2 uv=_surface.diffuseTexcoord;
+            float fabric=(1.0-skin)*smoothstep(0.13,0.17,uv.y)*(1.0-smoothstep(0.45,0.48,uv.y));
+            // Bind-space cloth coordinates keep seams fixed through skinning.
+            float shorts=(1.0-skin)*smoothstep(0.501,0.507,uv.y)*(1.0-smoothstep(0.628,0.631,uv.y));
+            float hem=smoothstep(0.61,0.612,uv.y)*(1.0-smoothstep(0.614,0.616,uv.y));
+            float stripe=smoothstep(0.066,0.070,abs(uv.x-0.25));
+            float3 kit=mix(float3(0.035,0.123,0.106),float3(0.22,0.39,0.32),max(hem,stripe));
+            _surface.diffuse.rgb*=mix(float3(1.0),kit,shorts);
+            float seam=abs(uv.y-0.278-0.26*abs(uv.x-0.25));
+            float panel=1.0-smoothstep(0.002,0.006,seam);
+            _surface.diffuse.rgb*=1.0+fabric*(0.11-0.55*panel+0.028*sin(uv.y*440.0));
+
             """]
             cloth.diffuse.mipFilter = .linear
             cloth.diffuse.maxAnisotropy=16
