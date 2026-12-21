@@ -30,6 +30,26 @@ Press **1** for a match and **Space** to serve. Move with **WASD**. Tap a shot k
 | T / Q / I | Weather, graphics quality, FPS counter |
 | M / R | Sound / restart |
 
+## Meet Rowan and Vale
+
+![Rowan preparing to serve and Vale waiting to receive](docs/images/players.jpg)
+
+Rowan (left) and Vale (right) share the grass court at Harbour Club. Both use Blender-built meshes and a 23-bone rig. Shoulder tilt moves independently of torso rotation, and the forearm shares the turn of the wrist as the racket changes direction.
+
+## From the approach to contact
+
+![Running approaches into two volleys, two slices and an overhead](docs/images/approach.webp)
+
+This slow-motion preview shows five scripted approaches rendered by the game. Watch the final step before each shot.
+
+| Shot | What to look for |
+| --- | --- |
+| Forehand and backhand volley | A short block in front of the body and a quick return to ready |
+| Backhand and forehand slice | A higher preparation, a downward cut and the free arm opening for balance |
+| Overhead | Adjustment steps under the lob, the free hand tracking the ball and the elbow leading the racket |
+
+Press **5** for volley practice. Move forward with **W** and use **Space** to intercept the ball before it bounces. The game chooses an overhead for a high ball in reach. Try **K** after a bounce to compare the slice with a volley.
+
 ## One-handed backhand
 
 ![Backhand preparation, contact and finish in three game frames](docs/images/backhand.jpg)
