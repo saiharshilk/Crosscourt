@@ -402,3 +402,47 @@ do {
     }
     print("Moving net stroke samples",count)
 }
+// Measure world-space shoe drift during a split, wide run, hit and return.
+do {
+    var locked=0, lifts=0
+    var slip:Float=0, reach:Float=0, jump:Float=0
+    for end in 0...1 {
+        for mirrored in [true,false] {
+            for rate in [30,60,120] {
+                var feet=CourtFeet()
+                var a=Athlete(size:end==0 ? 1:0.95)
+                var last:Pose?
+                for frame in 0..<(rate*3) {
+                    let now=Float(frame)/Float(rate)
+                    a.split=now-0.25
+                    let target=local(V(now<0.33 || now>1.45 ? 0:3.7,0,0),end)
+                    for _ in 0..<(240/rate) {a.move(target,6.4)}
+                    a.clip=2;a.time=now-1.29
+                    a.weight=ease((now-0.82)/0.24)*ease((2.02-now)/0.41)
+                    var p=a.pose(m,now,end)
+                    let old=feet
+                    feet.solve(&p,a,end,1/Float(rate),mirrored)
+                    for i in 0...1 {
+                        let ankle:Joint=i==0 ? .LAnkle:.RAnkle
+                        let hip:Joint=i==0 ? .LHip:.RHip
+                        reach=max(reach,simd_distance(p[ankle],p[hip]))
+                        if let prev=last {
+                            jump=max(jump,simd_distance(prev[ankle],p[ankle])*Float(rate))
+                            if feet.shoes[i].planted && old.shoes[i].planted && !feet.wasAirborne && !old.wasAirborne {
+                                for j in [ankle,i==0 ? Joint.LToe:Joint.RToe] {
+                                    let drift=simd_distance(p[j]+feet.lastRoot!,prev[j]+old.lastRoot!)
+                                    slip=max(slip,drift*a.size)
+                                }
+                                locked+=1
+                            }
+                            if p[ankle].y>0.125 {lifts+=1}
+                        }
+                    }
+                    last=p
+                }
+            }
+        }
+    }
+    print("Shoe contacts",locked,"lift samples",lifts,"max drift",slip,"reach",reach,"speed",jump)
+    precondition(locked>300 && lifts>300 && slip<0.0001 && reach<0.96)
+}

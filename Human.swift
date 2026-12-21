@@ -210,9 +210,21 @@ final class Human {
                 palmGuide[s]=direction(natural)
                 let grasp=frame(simd_cross(along,natural),along)*frame(simd_cross(across,rest),across).inverse
                 let loose=Q(from:roll.act(direction(rest)),to:ray)*roll
-                let q=simd_slerp(loose,grasp,grip)
+                var q=simd_slerp(loose,grasp,grip)
                 let pivot=mix(a[j+6],palm,grip)
-                wrist=hand+q.act(a[j+5]-pivot)
+                // Centre the grip in the palm, then limit flexion against
+                // the actual forearm. Preserve axial roll and racket position.
+                let knuckles=direction(rest)
+                let reach=pivot-a[j+5]
+                let limitAngle:Float=0.15+0.18*stroke
+                for _ in 0..<3 {
+                    let forearm=direction(hand-q.act(reach)-el)
+                    let straighten=Q(from:q.act(knuckles),to:forearm)
+                    let angle=straighten.angle
+                    if angle<=limitAngle {break}
+                    q=Q(angle:(angle-limitAngle)*0.73,axis:straighten.axis)*q
+                }
+                wrist=hand-q.act(reach)
                 transforms[k+7]=placement(pivot,hand,q)
                 // Share pronation with the distal forearm, keeping the elbow stable.
                 let aligned=Q(from:q.act(direction(a[j+5]-a[j+4])),to:direction(wrist-el))*q

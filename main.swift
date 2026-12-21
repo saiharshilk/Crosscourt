@@ -25,6 +25,11 @@ func capture(_ folder:String) {
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
         let stream=name=="StrokeVideo" || name=="RallyVideo"
         venue.draw(game,name=="RallyVideo" ? 1/60:stream && CommandLine.arguments.contains("--serve-review") ? 1/180:stream ? 1/60:name.hasPrefix("play") ? 1/60:1,hud.racket)
+        if CommandLine.arguments.contains("--feet-review") {
+            venue.camera.simdPosition=V(0,2.46,19.1)
+            venue.camera.eulerAngles=SCNVector3(-0.215,0,0)
+            venue.camera.camera!.fieldOfView=37
+        }
         if name.hasPrefix("Stroke") {
             let target=game.players[0].pos+V(0,1.22,0)
             venue.camera.simdPosition=target+V(2.8,0.39,4.3)
@@ -58,6 +63,35 @@ func capture(_ folder:String) {
         else {try! png.write(to:URL(fileURLWithPath:folder+"/"+name+".png"))}
     }
     // Pipe original game renders to a video encoder without storing frames.
+    if CommandLine.arguments.contains("--feet-review") {
+        game.reset(.practice)
+        game.weather=1
+        game.state = .result
+        let origin=V(0,0,12.2)
+        for side:Float in [1,-1] {
+            var a=Athlete(pos:origin)
+            let strike=origin+V(2.6*side,0,0)
+            let clip=side>0 ? 2:3
+            let hit=strike+game.m.sample(clip,0).sweet
+            game.players[0]=a
+            venue.draw(game,1)
+            for frame in 0..<165 {
+                autoreleasepool {
+                    let t=Float(frame)/60
+                    let swing=t-1.14
+                    a.split=t-0.26
+                    for _ in 0..<4 {a.move(t<0.33 || t>1.34 ? origin:strike,5.3)}
+                    a.clip=clip;a.time=swing
+                    a.weight=ease((swing+0.57)/0.30)*ease((0.76-swing)/0.37)
+                    game.players[0]=a
+                    game.clock+=1/60
+                    game.ball=hit+V(-side*abs(swing)*2,1.5*swing-4.9*swing*swing,-abs(swing)*16)
+                    snap("RallyVideo",false,1280,720)
+                }
+            }
+        }
+        return
+    }
     if CommandLine.arguments.contains("--net-video") {
         game.racketMode=true;game.close=true
         for x:Float in [-3.25,1.45,-1.45] {

@@ -246,7 +246,7 @@ final class Venue {
                     pose[.racketTip]=pose[.RHand]+shaft*0.64
                 }
             }
-            if !athletes[i].root.isHidden {athletes[i].draw(a,pose,i,g.ball,delta,face)}
+            if !athletes[i].root.isHidden {pose=athletes[i].draw(a,pose,i,g.ball,delta,face,i==0 && g.racketMode && g.leftGrip)}
             if i==0 && g.racketMode && g.leftGrip {athletes[i].root.simdScale.x = -a.size}
             for (k,j) in [(0,3),(1,10)] {
                 let foot=footShadows[i*2+k]

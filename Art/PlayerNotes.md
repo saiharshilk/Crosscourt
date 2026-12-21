@@ -102,3 +102,9 @@ Visual timing references include the [two-handed preparation and drive](https://
 Visual references included [volley preparation](https://www.youtube.com/watch?v=K-MRV14rG3Y&t=47s), [the split-arm slice finish](https://www.youtube.com/watch?v=DG03klySUs0&t=18s) and [moving under a lob](https://www.youtube.com/watch?v=wcO9M3aOJ1I&t=8s). The game adapts its existing clips with procedural corrections. The overhead uses the serve capture for the hitting arm, with a separate tracking arm and moving approach. The swing shaping fades out at contact. No video frames are distributed.
 
 Run the app executable with `--capture . --approach-review` to stream PNG frames at 60 samples per second. The sequence uses scripted approaches for forehand and backhand volleys, backhand and forehand slices, then an overhead.
+
+### Court contact and wrist alignment
+
+The [slow-motion footwork study](https://www.youtube.com/watch?v=rZ60XGqzd3o&t=23s) informed the outside-leg load and trailing foot release. The [split-step lesson](https://www.youtube.com/watch?v=gCuHVsWKoUY&t=111s) informed the timing of the hop and landing. Crosscourt keeps the existing motion curves, with court-relative heel and toe placement during stance. In flight the feet can separate, then replant as the knees flex. The two hand rigs limit wrist flexion about the palm while preserving the racket centre.
+
+Run `../Crosscourt.app/Contents/MacOS/Crosscourt --capture . --feet-review` to stream a fixed-camera PNG sequence at 60 Hz. The scripted player splits, runs to both wings and returns to the centre. The movement tests in `./test.sh` measure drift when the same shoe remains planted across successive frames at 30, 60 and 120 Hz.
