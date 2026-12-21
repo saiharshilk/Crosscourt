@@ -36,6 +36,14 @@ Press **1** for a match and **Space** to serve. Move with **WASD**. Tap a shot k
 
 Rowan (left) and Vale (right) share the grass court at Harbour Club. Both use Blender-built meshes and a 23-bone rig. Shoulder tilt moves independently of torso rotation, and the forearm shares the turn of the wrist as the racket changes direction.
 
+## Split step and recovery
+
+![Rowan splits, moves wide for a forehand, recovers to centre and repeats on the backhand side](docs/images/footwork.webp)
+
+Use the baseline as a reference in this slowed-down game capture. Rowan lands the split step, pushes off toward the ball and plants the outside foot. The heel and toe stay fixed on the grass until the shoe lifts for the next step. After the swing, Rowan moves back toward the centre mark.
+
+To try it, press **2** for the ball machine and **Space** to start. Use **A** and **D** to move across the baseline. Press **I** to see the frame rate.
+
 ## From the approach to contact
 
 ![Running approaches into two volleys, two slices and an overhead](docs/images/approach.webp)
@@ -54,13 +62,13 @@ Press **5** for volley practice. Move forward with **W** and use **Space** to in
 
 ![Backhand preparation, contact and finish in three game frames](docs/images/backhand.jpg)
 
-Press **B** to switch grips. The one-hander combines wrist rotations from recorded tennis strokes with a manual 2D trace of the grip and string centre in [slow motion](https://www.youtube.com/watch?v=RqosPKLtT-4&t=129s). An [overhead breakdown](https://www.youtube.com/watch?v=WPuWVWRXwTc&t=208s) helped check the direction of extension. Depth and face angle are estimates. The game prepares the paths at load time.
+Press **B** to switch between one-handed and two-handed backhands. The one-handed shot meets the ball farther in front of the lead hip, giving the hitting arm room to extend as the free arm opens for balance. The one-hander combines wrist rotations from recorded tennis strokes with a manual 2D trace of the grip and string centre in [slow motion](https://www.youtube.com/watch?v=RqosPKLtT-4&t=129s). An [overhead breakdown](https://www.youtube.com/watch?v=WPuWVWRXwTc&t=208s) helped check the direction of extension. Depth and face angle are estimates. The game prepares the paths at load time.
+
+![One-handed backhand during a wet-weather practice session](docs/images/rain.jpg)
 
 ## iPhone racket preview
 
 On macOS 15 or newer, read the [pairing guide](Assets/Racket%20setup.txt) before pressing **V**. Safari requires a local certificate trust change on the iPhone. Use your own private Wi-Fi, keep the pairing QR private and remove the profile after testing. Camera processing stays on the Mac. Use a secure wrist strap and compact swings.
-
-![Court during a wet-weather practice session](docs/images/rain.jpg)
 
 ## Development
 
