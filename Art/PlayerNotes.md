@@ -84,3 +84,9 @@ The serve supersedes the previous wrist reconstruction during the recorded strok
 Track 4 uses seven Caldas separated-hand backhand takes. Its wrist reconstruction now fits a proper rotation matrix for both racket axes together. This is an inferred path and the hand spacing is a proxy for grip. No direct one-handed groundstroke racket data were used.
 
 Use --serve-review with -framerate 60 in the capture command for a one-third-speed serve and one-handed backhand preview with illustrative ball arcs.
+
+## One-handed swing reference
+
+The [front view around 2:09–2:14](https://www.youtube.com/watch?v=RqosPKLtT-4&t=129s) shows the racket head below the hand in preparation, rising past the hand and continuing into a high finish. The [overhead lesson](https://www.youtube.com/watch?v=WPuWVWRXwTc&t=208s) provides another check on lag, forward extension and the separation of the arms. These views show different strokes. They cannot be triangulated.
+
+The points in Motion.singleHand are approximate manual observations of the grip and string centre in a cropped front view, including consecutive frames around the change in ball direction. Times are retimed to gameplay, not YouTube time. A weighted fit adjusts the projected shaft at load. The existing motion supplies depth and wrist twist. The contact point stays fixed and the string plane squares through impact. No video frames are included. Run the --serve-review command above to see both strokes.

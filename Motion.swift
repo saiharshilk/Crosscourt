@@ -79,6 +79,7 @@ struct Motion {
                 }
                 if let rows=capture {
                     Self.arms(&p,track,frame.t,rows[index])
+                    if track==4 {Self.singleHand(&p,frame.t)}
                 }
                 return p
             }
@@ -158,6 +159,46 @@ struct Motion {
                 poses[i].faceOffset=turn.act(front+poses[i].faceOffset)-front
             }
         }
+    }
+    // Manual image-plane landmarks from the front view around 2:10.
+    // Relative phase, grip x/y, string centre x/y. Y increases downwards.
+    // The slow-motion clock is retimed to the game's contact, not real time.
+    static let backhand:[(Float,Float,Float,Float,Float)] = [
+        (-0.120,180,159,136,207),(-0.086,191,164,161,201),
+        (-0.052,178,165,213,164),(-0.023,163,157,232,144),
+        (-0.016,156,155,232,139),(-0.008,148,153,229,132),
+        (0,139,150,222,126),(0.008,131,148,211,119),
+        (0.016,123,145,200,113),(0.024,114,143,185,108),
+        (0.032,105,140,171,101),(0.065,77,125,118,75),
+        (0.10,49,110,65,59),(0.135,29,101,28,42),(0.19,16,92,-2,34)
+    ]
+    static func singleHand(_ p:inout Pose,_ t:Float) {
+        guard t > -0.20 && t < 0.40 else {return}
+        // A local weighted fit suppresses pixel jitter and blurred rim edges.
+        var vector=V.zero
+        for (time,x,y,cx,cy) in backhand {
+            let phase=(limit(t,-0.12,0.19)-time)/(0.016+0.12*abs(t))
+            vector+=V(x-cx,y-cy,0)*exp(-phase*phase)
+        }
+        let blend=ease((t+0.2)/0.12)*ease((0.40-t)/0.19)
+        let shaft=simd_normalize(p[.racketTip]-p[.RHand])
+        // Keep the depth of the captured wrist path. The 2D footage cannot
+        // resolve it. Preserve all three collision anchors at the strike.
+        var target=simd_normalize(vector)*sqrt(max(0,1-shaft.z*shaft.z))
+        target.z=shaft.z
+        let amount=blend*ease(abs(t)/0.067)*(t<0 ? 0.45:0.64)
+        let axis=simd_normalize(mix(shaft,target,amount))
+        let open=V(0,0,1)
+        let plane=simd_quatf(from:shaft,to:axis).act(open+p.faceOffset)
+        p.faceOffset=mix(plane,open,0.8*ease(1-abs(t)/0.055))-open
+        if t==0 {return}
+        // Carry the grip forward, then open the hitting arm into the finish.
+        let reach=ease(t/0.10)*ease((0.34-t)/0.20)
+        let shift=V(0.042,-0.024,-0.058)*reach
+        p[.RHand]+=shift
+        p[.RElbow]+=shift*0.54
+        p[.racketThroat]=p[.RHand]+axis*0.33
+        p[.racketTip]=p[.RHand]+axis*0.64
     }
     // Bake arm corrections once. At impact the existing collision and grip
     // keys win. The captured elbow plane continues through that constraint.

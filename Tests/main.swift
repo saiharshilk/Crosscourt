@@ -294,3 +294,12 @@ for n in -32...35 {
     precondition(simd_dot(dir,simd_normalize(next[.racketTip]-next[.RHand]))>0.93)
 }
 print("Serve drop, overhead contact, follow-through and one-hand wrist continuity passed")
+
+let single=m.sample(4,0)
+let shaftAtHit=simd_normalize(single[.racketTip]-single[.RHand])
+let planeAtHit=V(0,0,1)+single.faceOffset
+precondition(simd_normalize(planeAtHit-shaftAtHit*simd_dot(planeAtHit,shaftAtHit)).z>0.97)
+let forward=m.sample(4,0.1)
+precondition(forward[.racketTip].y>forward[.RHand].y+0.4)
+precondition(forward[.RHand].z<single[.RHand].z)
+print("Single-hand string plane and forward extension passed")

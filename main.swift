@@ -92,6 +92,26 @@ func capture(_ folder:String) {
         }
         return
     }
+    if CommandLine.arguments.contains("--screenshots") {
+        game.weather=1
+        game.clock=6
+        snap("court")
+        game.paused=true;snap("sessions");game.paused=false
+        game.weather=3;game.close=true
+        game.reset(.practice);game.oneHand=true;game.drill=1
+        game.feedX = -1.04;game.feedZ=8.9
+        game.start();game.press(38);game.lift(38)
+        while game.state == .live && game.remaining>0.015 {game.step()}
+        snap("rain")
+        game.weather=1
+        let origin=V(0,0,12.4)
+        for (name,t) in [("load",Float(-0.19)),("impact",0),("finish",0.24)] {
+            game.players[0]=Athlete(pos:origin,clip:4,time:t,weight:1)
+            game.ball=origin+game.m.sample(4,0).sweet+V(0,t*2,-abs(t)*18)
+            snap("Stroke-"+name,false,960,800)
+        }
+        return
+    }
     let racketVideo=CommandLine.arguments.contains("--racket-video")
     let serveReview=CommandLine.arguments.contains("--serve-review")
     if serveReview || racketVideo || CommandLine.arguments.contains("--arms-video") {
