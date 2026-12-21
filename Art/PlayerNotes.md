@@ -90,3 +90,15 @@ Use --serve-review with -framerate 60 in the capture command for a one-third-spe
 The [front view around 2:09–2:14](https://www.youtube.com/watch?v=RqosPKLtT-4&t=129s) shows the racket head below the hand in preparation, rising past the hand and continuing into a high finish. The [overhead lesson](https://www.youtube.com/watch?v=WPuWVWRXwTc&t=208s) provides another check on lag, forward extension and the separation of the arms. These views show different strokes. They cannot be triangulated.
 
 The points in Motion.singleHand are approximate manual observations of the grip and string centre in a cropped front view, including consecutive frames around the change in ball direction. Times are retimed to gameplay, not YouTube time. A weighted fit adjusts the projected shaft at load. The existing motion supplies depth and wrist twist. The contact point stays fixed and the string plane squares through impact. No video frames are included. Run the --serve-review command above to see both strokes.
+
+### Backhands and serve
+
+The final player-space pass follows the live phone adjustment and pose blend. It preserves the dominant grip, measured shaft and impact. The two-handed backhand re-seats the upper hand 10 cm up the handle. The one-hander extends through the strike with the opposite arm opening for balance. The serve raises the elbow while the racket trails, lengthens into contact and folds on the way down. When the shaft and forearm nearly coincide, the palm follows the racket frame, then eases back toward the forearm as the bend returns.
+
+Visual timing references include the [two-handed preparation and drive](https://www.youtube.com/watch?v=60WWCzZOf1k&t=106s), [one-handed extension](https://www.youtube.com/watch?v=kjCaVL-C7Qg&t=92s) and [serve drop and reach](https://www.youtube.com/watch?v=LY7n-pQ24IU&t=55s). These were visual checks, with the existing motion data supplying the 3D tracks.
+
+### Running into net shots
+
+Visual references included [volley preparation](https://www.youtube.com/watch?v=K-MRV14rG3Y&t=47s), [the split-arm slice finish](https://www.youtube.com/watch?v=DG03klySUs0&t=18s) and [moving under a lob](https://www.youtube.com/watch?v=wcO9M3aOJ1I&t=8s). The game adapts its existing clips with procedural corrections. The overhead uses the serve capture for the hitting arm, with a separate tracking arm and moving approach. The swing shaping fades out at contact. No video frames are distributed.
+
+Run the app executable with `--capture . --approach-review` to stream PNG frames at 60 samples per second. The sequence uses scripted approaches for forehand and backhand volleys, backhand and forehand slices, then an overhead.

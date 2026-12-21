@@ -81,7 +81,7 @@ final class Match {
             players[0].pos=V(0,0,drill%3==2 ? 3.3 : 12.35)
             ball=V(0,1.35,-11.6)
         } else {
-            var a=players[serving];a.clip=6;a.time = -2;a.weight=1;players[serving]=a
+            var a=players[serving];a.netAction = .none;a.clip=6;a.time = -2;a.weight=1;players[serving]=a
             ball=world(m.sample(6,-2)[.LHand],serving)
         }
     }
@@ -440,6 +440,13 @@ final class Match {
             // The regular step already advanced a.time by one tick.
             if active && a.clip==c.track && a.time<t && t > -0.23 {
                 swingTime=(a.time-dt)*(remaining/(remaining+dt))
+            }
+            if c.track==6 {
+                players[i].netAction = .smash
+            } else if c.shot == .slice {
+                players[i].netAction = .slice
+            } else {
+                players[i].netAction = c.tick < (flight?.first ?? 0) ? .volley:.none
             }
             players[i].clip=c.track;players[i].time=swingTime
             players[i].weight=min(1,a.weight+dt*6)

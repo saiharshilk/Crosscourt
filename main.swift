@@ -24,7 +24,7 @@ func capture(_ folder:String) {
     r.scene=venue.scene;r.pointOfView=venue.camera
     func snap(_ name:String,_ display:Bool=true,_ w:Int=1920,_ h:Int=1080) {
         let stream=name=="StrokeVideo" || name=="RallyVideo"
-        venue.draw(game,name=="RallyVideo" ? 1/60:stream && CommandLine.arguments.contains("--serve-review") ? 1/180:stream ? 1/30:name.hasPrefix("play") ? 1/60:1,hud.racket)
+        venue.draw(game,name=="RallyVideo" ? 1/60:stream && CommandLine.arguments.contains("--serve-review") ? 1/180:stream ? 1/60:name.hasPrefix("play") ? 1/60:1,hud.racket)
         if name.hasPrefix("Stroke") {
             let target=game.players[0].pos+V(0,1.22,0)
             venue.camera.simdPosition=target+V(2.8,0.39,4.3)
@@ -32,8 +32,9 @@ func capture(_ folder:String) {
             venue.camera.camera!.fieldOfView=34
         }
         if name.hasPrefix("Player") {
-            let a=venue.athletes[0]
-            let angle:Float=name.hasSuffix("Front") ? .pi:name.hasSuffix("Side") ? 1.45:0
+            let opponent=name=="PlayerVale"
+            let a=venue.athletes[opponent ? 1:0]
+            let angle:Float=opponent ? -0.52:name=="PlayerRowan" ? .pi-0.52:name.hasSuffix("Front") ? .pi:name.hasSuffix("Side") ? 1.45:0
             let target=a.root.simdPosition+up*0.9
             venue.camera.simdPosition=target+V(4.2*sin(angle),0.36,4.2*cos(angle))
             venue.camera.eulerAngles=SCNVector3(-0.0855,angle,0)
@@ -96,6 +97,8 @@ func capture(_ folder:String) {
         game.weather=1
         game.clock=6
         snap("court")
+        snap("PlayerRowan",false,720,980)
+        snap("PlayerVale",false,720,980)
         game.paused=true;snap("sessions");game.paused=false
         game.weather=3;game.close=true
         game.reset(.practice);game.oneHand=true;game.drill=1
@@ -109,6 +112,32 @@ func capture(_ folder:String) {
             game.players[0]=Athlete(pos:origin,clip:4,time:t,weight:1)
             game.ball=origin+game.m.sample(4,0).sweet+V(0,t*2,-abs(t)*18)
             snap("Stroke-"+name,false,960,800)
+        }
+        return
+    }
+    if CommandLine.arguments.contains("--approach-review") {
+        game.reset(.practice)
+        game.weather=1
+        game.state = .result
+        for (clip,action) in [(7,NetAction.volley),(5,.volley),(5,.slice),(2,.slice),(6,.smash)] {
+            let origin=V(0,0,6.5)
+            let impact=origin+game.m.sample(clip,0).sweet
+            let heading=simd_normalize(V(clip==5 ? -1:1,0,clip==6 ? 1:-1))
+            var a=Athlete(netAction:action,pos:origin-heading*1.8,clip:clip)
+            for frame in -42...42 {
+                autoreleasepool {
+                    let t=Float(frame)/60
+                    for _ in 0..<4 {a.move(origin,4.6)}
+                    a.time=t
+                    a.weight=ease((t+0.56)/0.23)*ease((0.70-t)/0.32)
+                    a.open=action == .slice ? 0.28:0
+                    game.players[0]=a
+                    game.clock+=1/60
+                    let vertical:Float=clip==6 ? -4.6:t<0 ? -1.1:2.4
+                    game.ball=impact+V(-abs(t)*0.6,t*vertical-4.9*t*t,-abs(t)*14)
+                    snap("StrokeVideo",false,960,800)
+                }
+            }
         }
         return
     }

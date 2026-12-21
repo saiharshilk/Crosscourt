@@ -12,7 +12,7 @@ def body(other=False):
   if tok[0]=='g':f=faces.setdefault(tok[1],[])
   if tok[0]=='f':f.append([int(x.split('/')[0])-1 for x in tok[1:]])
  v=np.array(vs)
- for name,strength in [('african' if other else 'caucasian',1),('universal',.74 if other else .58)]:
+ for name,strength in [('african' if other else 'caucasian',1),('universal',.86 if other else .97)]:
   t=np.loadtxt(next(base.glob(name+'*.target')))
   v[t[:,0].astype(int)]+=t[:,1:]*strength
  b=v[:13380]

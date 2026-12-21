@@ -303,3 +303,102 @@ let forward=m.sample(4,0.1)
 precondition(forward[.racketTip].y>forward[.RHand].y+0.4)
 precondition(forward[.RHand].z<single[.RHand].z)
 print("Single-hand string plane and forward extension passed")
+
+// Check post-blend elbow spacing without disturbing either grip or impact.
+do {
+    var checked=0
+    for clip in 1...7 {
+        for tick in -30...42 {
+            let raw=Athlete(clip:clip,time:Float(tick)/60,weight:1).pose(m,0)
+            var spaced=raw
+            spaced.spaceElbows()
+            precondition(spaced.sweet==raw.sweet && spaced[.RHand]==raw[.RHand] && spaced[.LHand]==raw[.LHand])
+            for e in [Joint.RElbow,.LElbow] {
+                precondition(simd_length(spaced[e]).isFinite)
+            }
+            checked+=1
+        }
+    }
+    var tucked=Athlete().pose(m,0)
+    tucked[.RElbow]=tucked[.RShoulder]+V(-0.09,-0.24,0)
+    let x=tucked[.RElbow].x
+    tucked.spaceElbows()
+    precondition(tucked[.RElbow].x>x+0.04)
+    print("Elbow clearance and fixed grips passed",checked)
+}
+
+// Sweep from preparation through recovery at the serve capture rate.
+do {
+    var samples=0
+    for clip in [3,4,6] {
+        var prior:Pose?
+        var peak:Float=0
+        for tick in -180...162 {
+            let t=Float(tick)/180
+            let a=Athlete(clip:clip,time:t,weight:1)
+            let source=a.pose(m,t)
+            var p=source
+            p.finishArms(a)
+            for j in [Joint.RHand,.racketThroat,.racketTip] {precondition(p[j]==source[j])}
+            precondition(p.faceOffset==source.faceOffset)
+            if clip==3 && (-60...75).contains(tick) {
+                let target=p[.RHand]+simd_normalize(p[.racketTip]-p[.RHand])*0.10
+                precondition(simd_distance(target,p[.LHand])<0.001)
+            }
+            if (clip==4 || clip==6) && tick==0 {
+                let line=simd_normalize(p[.RHand]-p[.RShoulder])
+                precondition(simd_length(simd_cross(line,p[.RElbow]-p[.RShoulder]))<0.085)
+            }
+            if let previous=prior {
+                for j in [Joint.RElbow,.LElbow,.LHand] {
+                    let step=simd_distance(p[j],previous[j])
+                    precondition(step.isFinite)
+                    peak=max(peak,step)
+                }
+            }
+            prior=p
+            samples+=1
+        }
+        precondition(peak<0.08)
+        print("Arm sweep",clip,"peak step",peak)
+    }
+    print("Stroke grips, extension and impact passed",samples)
+}
+
+// Approach from both directions. The visual pass may shape the swing
+// around impact but must leave the collision anchors intact at contact.
+do {
+    var count=0
+    for (clip,action) in [(7,NetAction.volley),(5,.volley),(5,.slice),(2,.slice),(6,.smash)] {
+        for x:Float in [-1,1] {
+            let path=simd_normalize(V(x,0,clip==6 ? 1:-1))
+            var a=Athlete(netAction:action,pos:path * -1.8,clip:clip)
+            var prior:Pose?
+            var peak:Float=0
+            for n in -126...126 {
+                if n%3==0 {for _ in 0..<4 {a.move(.zero,4.6)}}
+                a.time=Float(n)/180
+                a.weight=ease((a.time+0.56)/0.23)*ease((0.70-a.time)/0.32)
+                let raw=a.pose(m,a.time)
+                var p=raw
+                p.finishArms(a)
+                if n==0 {
+                    precondition(p.sweet==raw.sweet && p[.RHand]==raw[.RHand] && p.faceOffset==raw.faceOffset)
+                }
+                precondition(simd_length(p[.racketTip]-p[.RHand]).isFinite)
+                if let last=prior {
+                    for j in [Joint.RElbow,.LElbow,.RHand,.LHand] {
+                        let d=simd_distance(last[j],p[j])
+                        precondition(d.isFinite)
+                        peak=max(peak,d)
+                    }
+                }
+                prior=p
+                count+=1
+            }
+            precondition(peak<0.09)
+            print("Approach",action,clip,x,peak)
+        }
+    }
+    print("Moving net stroke samples",count)
+}

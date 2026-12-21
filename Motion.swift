@@ -30,15 +30,179 @@ struct Pose {
         let original=self[.neck]-base
         let lean=V(original.x,0,original.z)
         let length=simd_length(lean)
-        let allowance:Float=0.096+0.108*freedom
+        let allowance:Float=0.069+0.094*freedom
         let slope=lean*min(1,allowance/max(0.001,length))
         let trunk=simd_normalize(V(slope.x,max(0.46,original.y),slope.z))*0.526
         let shift=trunk-original
         self[.neck]=base+trunk
-        self[.head]=self[.neck]+V(trunk.x*0.17,0.235,trunk.z*0.17)
+        self[.head]=self[.neck]+V(trunk.x*0.30,0.235,trunk.z*0.30)
         for (shoulder,elbow) in [(Joint.LShoulder,Joint.LElbow),(.RShoulder,.RElbow)] {
             self[shoulder]+=shift
             self[elbow]+=shift*0.46
+        }
+    }
+    // Resolve arm spacing after torso, reach, and live controller blending.
+    // Only the elbows move. A high finish and a long reach need less bias.
+    mutating func spaceElbows(_ influence:Float=1) {
+        let line=self[.RShoulder]-self[.LShoulder]
+        let side=line/max(0.001,simd_length(line))
+        let center=(self[.RShoulder]+self[.LShoulder])*0.5
+        let forward=simd_cross(self[.neck]-self[.pelvis],side)
+        let front=forward/max(0.001,simd_length(forward))
+        for (s,e,h,sign) in [(Joint.RShoulder,Joint.RElbow,Joint.RHand,Float(1)),
+                              (.LShoulder,.LElbow,.LHand,Float(-1))] {
+            let shoulder=self[s], hand=self[h], elbow=self[e]
+            let span=hand-shoulder, d=simd_length(span)
+            guard d>0.04 else {continue}
+            let ray=span/d, out=side*sign
+            let offset=elbow-center
+            let nearBody=ease((0.32-simd_dot(offset,front))/0.19)
+            let low=ease((shoulder.y+0.13-elbow.y)/0.20)
+            let bend=ease((0.67-d)/0.19)
+            let gap=limit(0.264-simd_dot(offset,out),0,0.16)
+            let push=gap*nearBody*low
+            let pole=elbow-shoulder+out*(push+0.046*bend*low)-V(0,0.032*bend*low,0)
+            let radial=pole-ray*simd_dot(pole,ray)
+            let radius=sqrt(max(0,0.322*0.322-d*d*0.25))
+            let target=shoulder+span*0.5+radial*(radius/max(0.065,simd_length(radial)))
+            var adjusted=mix(elbow,target,0.48+0.30*bend)
+            let extra=limit(0.245-simd_dot(adjusted-center,out),0,0.11)
+            adjusted+=out*(extra*nearBody*low*ease((0.74-d)/0.19))
+            self[e]=mix(elbow,adjusted,influence)
+        }
+    }
+    // Shape preparation and release around the measured contact. Never
+    // retime the ball or move the hitting anchor at t == 0.
+    mutating func prepareNetStroke(_ a:Athlete) {
+        let t=a.time
+        let w=ease(a.weight)
+        guard w>0, a.netAction != .none else {return}
+        let side=simd_normalize(self[.RShoulder]-self[.LShoulder])
+        let up=V(0,1,0)
+        let forward=simd_cross(up,side)
+        let hand=self[.RHand]
+        let shaft=simd_normalize(self[.racketTip]-hand)
+        let sign:Float=a.clip==5 ? -1:1
+        func pulse(_ start:Float,_ peak:Float,_ end:Float)->Float {
+            ease((t-start)/(peak-start))*ease((end-t)/(end-peak))*w
+        }
+        func support(_ target:V,_ amount:Float) {
+            let delta=(target-self[.LHand])*amount
+            self[.LHand]+=delta
+            self[.LElbow]+=delta*0.48
+        }
+        var shift=V.zero
+        var targetAxis=shaft
+        var amount:Float=0
+        switch a.netAction {
+        case .volley:
+            // Keep the head up and the block in front of the sternum.
+            let set=pulse(-0.57,-0.21,0)
+            let block=pulse(0,0.17,0.47)
+            let ready=self[.neck]+V(sign*0.24,-0.24,-0.41)
+            shift=(ready-hand)*(0.65*set)
+            shift+=(ready+V(sign*0.08,-0.08,-0.13)-hand)*(0.52*block)
+            targetAxis=V(sign*0.56,0.77,-0.30)
+            amount=0.59*set+0.36*block
+            support(self[.LShoulder]-side*0.18+forward*0.31-up*0.23,
+                    0.62*pulse(-0.29,0.045,0.39))
+        case .slice:
+            let load=pulse(-0.59,-0.22,0)
+            let cut=pulse(0,0.18,0.56)
+            shift=V(0,0.11,-0.025)*load+V(sign*0.04,-0.09,-0.085)*cut
+            targetAxis=V(sign*0.72,t<0 ? 0.65:0.12,-0.5)
+            amount=0.48*load+0.32*cut
+            support(self[.LShoulder]-side*0.50-forward*0.16-up*0.19,
+                    0.74*pulse(-0.115,0.19,0.61))
+        case .smash:
+            // Track the lob with the free arm instead of tossing a ball.
+            support(self[.LShoulder]+up*0.53+forward*0.28,
+                    0.91*pulse(-0.78,-0.30,-0.035))
+            let set=pulse(-0.72,-0.43,-0.16)
+            shift=(self[.RShoulder]+side*0.32+up*0.15-forward*0.11-hand)*(set*0.61)
+            targetAxis=up-forward*0.42
+            amount=set*0.48
+        case .none:return
+        }
+        if t==0 {return}
+        let rotation=simd_slerp(simd_quatf(ix:0,iy:0,iz:0,r:1),
+                               simd_quatf(from:shaft,to:simd_normalize(targetAxis)),amount)
+        let axis=rotation.act(shaft)
+        self[.RHand]+=shift
+        self[.RElbow]+=shift*0.48
+        self[.racketThroat]=self[.RHand]+axis*0.33
+        self[.racketTip]=self[.RHand]+axis*0.64
+        faceOffset=rotation.act(V(0,0,1)+faceOffset)-V(0,0,1)
+    }
+    // Last pass in player space. Keep the measured hitting hand and shaft fixed.
+    mutating func finishArms(_ a:Athlete) {
+        let t=a.time
+        let w=ease(a.weight)
+        prepareNetStroke(a)
+        guard w>0, a.clip==3 || a.clip==4 || a.clip==6 || a.netAction != .none else {spaceElbows();return}
+        let shaft=simd_normalize(self[.racketTip]-self[.RHand])
+        let side=simd_normalize(self[.RShoulder]-self[.LShoulder])
+        let up=V(0,1,0)
+        let forward=simd_cross(up,side)
+        func window(_ start:Float,_ enter:Float,_ exit:Float,_ end:Float)->Float {
+            w*ease((t-start)/(enter-start))*ease((end-t)/(end-exit))
+        }
+        // Re-seat the supporting hand after blends and controller offsets.
+        if a.clip==3 {
+            let grip=window(-0.68,-0.36,0.44,0.68)
+            let delta=(self[.RHand]+shaft*0.10-self[.LHand])*grip
+            self[.LHand]+=delta
+            self[.LElbow]+=delta*0.48
+        } else if a.clip==4 {
+            // Let the free hand separate as the striking arm goes forward.
+            let open=window(-0.16,0.15,0.29,0.66)
+            let spread=self[.LShoulder]-side*0.46-forward*0.26-up*0.25
+            let delta=(spread-self[.LHand])*(0.76*open)
+            self[.LHand]+=delta
+            self[.LElbow]+=delta*0.54
+        }
+        // At mid-blend the hand can pass close to the shoulder. Trust
+        // the interpolated elbows until a stable bend plane returns.
+        let stable:Float=a.netAction == .none ? 1:0.15+0.85*ease(abs(2*w-1))
+        spaceElbows(stable)
+        // Shape the bend around the shoulder-to-grip line. Ease toward
+        // extension near full reach so a nearly straight elbow cannot flip.
+        func guide(_ shoulder:V,_ elbow:V,_ hand:V,_ pole:V,_ amount:Float)->V {
+            let span=hand-shoulder
+            let d=max(0.001,simd_length(span)), ray=span/d
+            let bias=elbow-shoulder+pole
+            let radial=bias-ray*simd_dot(ray,bias)
+            let flex=ease((0.67-d)/0.19)
+            let target=shoulder+span*0.485+radial*(0.22*flex/max(0.085,simd_length(radial)))
+            return mix(elbow,target,amount*stable)
+        }
+        let s=self[.RShoulder], e=self[.RElbow], h=self[.RHand]
+        switch a.clip {
+        case 2,5,7:
+            let firm=a.netAction == .volley
+            let drive=window(firm ? -0.32:-0.44,-0.085,0.13,firm ? 0.36:0.52)
+            let guided=guide(s,e,h,side*0.11-up*0.13+forward*0.06,drive*0.60)
+            let reach=window(-0.15,0,0.11,0.36)*(firm ? 0.23:0.62)
+            self[.RElbow]=mix(guided,mix(s,h,0.48)-up*0.036,reach)
+        case 3:
+            let drive=window(-0.5,-0.23,0.26,0.58)
+            let lift=ease((t+0.015)/0.21)
+            self[.RElbow]=guide(s,e,h,side*0.09+forward*0.11+up*(0.17*lift-0.06),drive*0.58)
+            self[.LElbow]=guide(self[.LShoulder],self[.LElbow],self[.LHand],
+                                -side*0.12+forward*0.08-up*0.085,drive*0.55)
+        case 4:
+            let drive=window(-0.32,-0.05,0.27,0.54)
+            self[.RElbow]=mix(e,mix(s,h,0.485)-up*0.026,drive*0.79)
+            // Keep the counterbalancing elbow below the extended free arm.
+            let relaxed=mix(self[.LShoulder],self[.LHand],0.48)-up*0.10
+            self[.LElbow]=mix(self[.LElbow],relaxed,0.72*window(-0.05,0.12,0.32,0.54))
+        default:
+            let drop=window(-0.71,-0.29,-0.10,-0.018)
+            let reach=window(-0.105,-0.018,0.025,0.14)
+            let wrap=window(0.045,0.18,0.32,0.58)
+            let raised=guide(s,e,h,side*0.18+up*0.23+forward*0.13,drop*0.72)
+            let extended=mix(raised,mix(s,h,0.48),reach*0.84)
+            self[.RElbow]=guide(s,extended,h,forward*0.17+side*0.12+up*0.09,wrap*0.58)
         }
     }
     mutating func mirror() {
@@ -304,18 +468,26 @@ struct Motion {
         // into the authored backswing without moving the contact key.
         if k==6 && t < -1.4 {
             let f=ease((-1.4-t)/0.6)
-            p[.RHand]=mix(p[.RHand],V(0.4,0.91,-0.002),f)
-            p[.LHand]=mix(p[.LHand],V(0.435,0.955,-0.165),f)
-            p[.RElbow]=mix(p[.RElbow],V(0.214,1.12,0.186),f)
-            p[.LElbow]=mix(p[.LElbow],V(0.194,1.17,-0.181),f)
-            let v=simd_normalize(mix(p[.racketTip]-p[.RHand],V(0.35,0.02,-0.53),f))
+            // Place both hands in front of the chest for any stance yaw.
+            let side=simd_normalize(p[.RShoulder]-p[.LShoulder])
+            let ahead=simd_cross(V(0,1,0),side)
+            let centre=(p[.RShoulder]+p[.LShoulder])*0.5
+            let rest=centre+ahead*0.31-V(0,0.42,0)
+            let original=p[.racketTip]-p[.RHand]
+            p[.RHand]=mix(p[.RHand],rest+side*0.13,f)
+            p[.LHand]=mix(p[.LHand],rest-side*0.035+ahead*0.085+V(0,0.045,0),f)
+            p[.RElbow]=mix(p[.RElbow],p[.RShoulder]+side*0.06+ahead*0.05-V(0,0.28,0),f)
+            p[.LElbow]=mix(p[.LElbow],p[.LShoulder]-side*0.045+ahead*0.11-V(0,0.255,0),f)
+            let v=simd_normalize(mix(original,ahead*0.39-side*0.49+V(0,0.07,0),f))
             p[.racketThroat]=p[.RHand]+v*0.33
             p[.racketTip]=p[.RHand]+v*0.64
         }
         return p
     }
 }
+enum NetAction { case none, volley, slice, smash }
 struct Athlete {
+    var netAction:NetAction = .none
     var pos=V.zero, velocity=V.zero, phase:Float=0, stride:Float=0
     var brake:Float=0, lastHeading=V.zero
     var cancelled=false, clip=0, time:Float=10, split:Float=10, weight:Float=0
@@ -346,9 +518,11 @@ struct Athlete {
         if abs(split)<0.34 {p.blend(m.sample(1,split),ease((0.34-abs(split))/0.15))}
         // The unit turn starts on the run. Give the legs to the stroke
         // only when planting, then free them as recovery begins.
-        let plantStart:Float=clip==2 ? 0.38:0.43
-        let plant=ease((time+plantStart)/(plantStart-0.09))*(1-ease((time-0.10)/0.28))
-        let travelLayer=clip==6 ? Float(0):stride*(1-plant)
+        let quick=netAction == .volley
+        let smash=netAction == .smash
+        let plantStart:Float=quick ? 0.265:smash ? 0.34:clip==2 ? 0.38:0.43
+        let plant=ease((time+plantStart)/(plantStart-0.09))*(1-ease((time-(quick ? 0.065:0.10))/(quick ? 0.19:0.28)))
+        let travelLayer=clip==6 && !smash ? Float(0):stride*(1-plant)
         let run=stride*(1-weight*plant)
         let cycle=phase*2*Float.pi
         if run>0.001 {
@@ -366,7 +540,7 @@ struct Athlete {
             }
             let cycleTime=(phase+0.75).truncatingRemainder(dividingBy:1)
             let lateral=abs(direction.x)
-            let recover=(2...5).contains(clip) || clip==7
+            let recover=(2...5).contains(clip) || clip==7 || smash
             let collect:Float=recover ? ease((time-0.15)/0.18)*ease((1.14-time)/0.26)*lateral:0
             let lead=direction.x>=0 ? 1:0
             for (a,k,toe,index) in [(Joint.LAnkle,Joint.LKnee,Joint.LToe,0),(.RAnkle,.RKnee,.RToe,1)] {

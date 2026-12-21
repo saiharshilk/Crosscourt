@@ -71,7 +71,7 @@ final class Player {
         let target=SIMD2(turn,pitch)
         if dt>0.2 {gaze=target}
         else if !hold {gaze+=(target-gaze)*(1-exp(-dt*16))}
-        model.pose(p,gaze.x,gaze.y)
+        p.finishArms(a)
         let v=p[.racketTip]-p[.RHand]
         // Keep live wrist control in ready mode. During a measured swing,
         // retain a smaller user adjustment to the captured string plane.
@@ -90,6 +90,9 @@ final class Player {
         let confidence=ease((simd_length(x)-0.035)/0.21)
         rimAxis=direction(mix(tangent,direction(x),confidence))
         if simd_length(rimAxis)<0.2 {rimAxis=right}
+        // Use the visible string plane to carry the grip through pronation.
+        let stroke=(a.clip==3 || a.clip==4 || a.clip==6 || a.netAction != .none) ? ease(a.weight):0
+        model.pose(p,gaze.x,gaze.y,rim:rimAxis,stroke:stroke,elapsed:dt)
         racket.align(p[.RHand],p[.racketTip],rimAxis,false)
     }
 }

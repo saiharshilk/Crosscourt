@@ -25,7 +25,25 @@ def build(other):
  x,y,z=v.T
  trunk=np.clip((.31-np.abs(x))/.105,0,1)
  chest=trunk*np.exp(-((y-1.405)/.139)**2)
- x*=1+.054*chest
+ # Keep the shoulder blades over the hips and taper the rib cage.
+ x*=1+(.065 if other else .083)*chest
+ z-=.022*chest*np.clip(z/.075,0,1)
+ # Sculpt along each bone in rest space, including the sleeve guide.
+ # Preserve joint centres and the finger wrap. A modest dominant-arm bias
+ # gives the racket forearm a slightly fuller extensor profile.
+ for side in ('L','R'):
+  strength=(.76 if other else 1.)*(1. if side=='R' else .85)
+  for start,end,peaks in [
+    ('upperarm01','lowerarm01',[(.14,.22,.105),(.56,.26,.16)]),
+    ('lowerarm01','wrist',[(.29,.26,.19),(.66,.25,.055)])]:
+   a,b=[j[key+'.'+side] for key in (start,end)]
+   axis=b-a
+   t=((v-a)@axis)/(axis@axis)
+   radial=v-a-t[:,None]*axis
+   radius=np.linalg.norm(radial,axis=1)
+   mask=np.clip((.123-radius)/.043,0,1)
+   profile=sum(gain*np.exp(-((t-center)/width)**2) for center,width,gain in peaks)
+   v+=radial*(mask*strength*profile)[:,None]
  z-=.012*chest*np.clip(-z/.09,0,1)
  z-=.019*trunk*np.exp(-((y-.99)/.108)**2)*np.clip(z/.11,0,1)
  weights=[defaultdict(float) for _ in v]
@@ -240,7 +258,7 @@ def build(other):
        extra+=.0035*sin(81*y+14*abs(x)+1.5*sin(x*35))*math.exp(-((y-1.14)/.17)**2)
       q=p+dir*extra
       # Bridge the hollow above the waistband instead of tracing the lower back.
-      q[2]+=.018*math.exp(-((y-1.17)/.12)**2)*max(0,min(1,z/.09))
+      q[2]+=.012*math.exp(-((y-1.17)/.12)**2)*max(0,min(1,z/.09))
       if y<1.23 and abs(x)<.22:q[0]*=1.015
       if y<1.07:q[1]+=.007*cos(23*x+17*z)
       col=fabric
@@ -289,7 +307,7 @@ def build(other):
  for i,c in enumerate(cs):colors.data[i].color_srgb=[x/255 for x in c]
  material=bpy.data.materials.new(title+' cotton and skin');material.use_nodes=True
  tree=material.node_tree;ink=tree.nodes.new('ShaderNodeVertexColor');ink.layer_name='Kit'
- tree.links.new(ink.outputs[0],tree.nodes.get('Principled BSDF').inputs['Base Color']);mesh.materials.append(material)
+ tree.links.new(ink.outputs[0],next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED').inputs['Base Color']);mesh.materials.append(material)
  arm=bpy.data.armatures.new(title+' rig');rig=bpy.data.objects.new(title+' rig',arm);bpy.context.collection.objects.link(rig)
  bpy.context.view_layer.objects.active=rig;bpy.ops.object.mode_set(mode='EDIT')
  spine=[j['spine05'],j['spine04'],j['spine03'],j['spine02'],j['spine01'],j['neck01'],j['head'],np.array([0,1.84,-.06])]
