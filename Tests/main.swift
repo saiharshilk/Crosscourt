@@ -446,3 +446,20 @@ do {
     print("Shoe contacts",locked,"lift samples",lifts,"max drift",slip,"reach",reach,"speed",jump)
     precondition(locked>300 && lifts>300 && slip<0.0001 && reach<0.96)
 }
+
+// Reproduce the close-camera one-handed practice return. The intercept
+// must leave space for the racket and release the free arm before impact.
+do {
+    let drill=Match(m)
+    drill.reset(.practice);drill.oneHand=true;drill.drill=1
+    drill.feedX = -1.04;drill.feedZ=8.9
+    drill.start();drill.press(38);drill.lift(38)
+    while drill.state == .live && drill.remaining>0.015 {drill.step()}
+    let hitter=drill.players[0]
+    precondition(hitter.clip==4 && abs(hitter.offset.z)<0.08)
+    var p=hitter.pose(m,drill.clock)
+    p.finishArms(hitter)
+    precondition(p[.RHand].z < p[.RShoulder].z-0.25)
+    precondition(p[.LHand].y < p[.LElbow].y && p[.LElbow].y < p[.LShoulder].y)
+    print("Backhand spacing and support arm passed")
+}

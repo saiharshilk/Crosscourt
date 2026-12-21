@@ -248,6 +248,16 @@ final class Match {
             let mid=(lo+hi)/2
             if local(f.samples[mid],i).z<z-0.45 {lo=mid+1} else {hi=mid}
         }
+        // A one-hander needs room ahead of the front hip. Keep the
+        // original volley and serve-return bounce tests intact.
+        let useSingle=i==0 ? oneHand:difficulty>1
+        let probe=max(1,min(f.end-1,lo))
+        let across=grip(local(f.samples[probe],i)-pos,i).x<0
+        let cut=i==0 ? (queued == .slice || queued == .drop):rally%5==0
+        if useSingle && across && !cut && probe>f.first {
+            let reach=m.sample(4,0).sweet.z*a.size
+            while lo>max(tick+1,f.first+1) && local(f.samples[lo-1],i).z>=z+reach {lo-=1}
+        }
         var n=max(1,min(f.end-1,lo))
         // Near the bounce, wait for a rising half-volley. If there is
         // too little time, take the ball on its way down.

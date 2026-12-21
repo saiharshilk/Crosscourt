@@ -155,9 +155,10 @@ struct Pose {
             self[.LElbow]+=delta*0.48
         } else if a.clip==4 {
             // Let the free hand separate as the striking arm goes forward.
-            let open=window(-0.16,0.15,0.29,0.66)
-            let spread=self[.LShoulder]-side*0.46-forward*0.26-up*0.25
-            let delta=(spread-self[.LHand])*(0.76*open)
+            let open=window(-0.29,-0.025,0.26,0.64)
+            let rise=ease((t+0.08)/0.32)
+            let spread=self[.LShoulder]-side*(0.36+0.10*rise)-forward*0.09-up*(0.44-0.19*rise)
+            let delta=(spread-self[.LHand])*(0.94*open)
             self[.LHand]+=delta
             self[.LElbow]+=delta*0.54
         }
@@ -194,8 +195,8 @@ struct Pose {
             let drive=window(-0.32,-0.05,0.27,0.54)
             self[.RElbow]=mix(e,mix(s,h,0.485)-up*0.026,drive*0.79)
             // Keep the counterbalancing elbow below the extended free arm.
-            let relaxed=mix(self[.LShoulder],self[.LHand],0.48)-up*0.10
-            self[.LElbow]=mix(self[.LElbow],relaxed,0.72*window(-0.05,0.12,0.32,0.54))
+            let relaxed=mix(self[.LShoulder],self[.LHand],0.48)-up*0.064-forward*0.045
+            self[.LElbow]=mix(self[.LElbow],relaxed,0.94*window(-0.26,-0.04,0.31,0.58))
         default:
             let drop=window(-0.71,-0.29,-0.10,-0.018)
             let reach=window(-0.105,-0.018,0.025,0.14)
