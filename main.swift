@@ -6,6 +6,7 @@ let app=NSApplication.shared
 let windowTest=CommandLine.arguments.contains("--window-test")
 if let i=CommandLine.arguments.firstIndex(of:"--link-test") {
     let link=RacketLink()
+    link.patience=1.5
     link.ready={url,_ in print(url);fflush(stdout)}
     link.failed={reason in print(reason);exit(1)}
     link.receive={p in print("Accepted",p.seq);fflush(stdout)}
@@ -14,7 +15,7 @@ if let i=CommandLine.arguments.firstIndex(of:"--link-test") {
     link.stop();exit(0)
 }
 let game=Match(Motion(assets.appendingPathComponent("motions.json")))
-if CommandLine.arguments.contains("--racket-test") {checkRacket(game);exit(0)}
+if CommandLine.arguments.contains("--racket-test") {checkRacket(game);checkSwings(game);exit(0)}
 let venue=Venue()
 let hud=HUD(game)
 if CommandLine.arguments.contains("--metal-test") {renderBenchmark(game,venue);exit(0)}

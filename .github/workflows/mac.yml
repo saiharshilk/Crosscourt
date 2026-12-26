@@ -45,6 +45,12 @@ jobs:
           $app --capture captures --controller-ui
           $app --capture captures --weather
           ls -la captures
+      - name: Preview in the log
+        run: |
+          for f in captures/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out /tmp/p.jpg >/dev/null
+            echo "IMG $(basename "$f") $(base64 -i /tmp/p.jpg | tr -d '\n')"
+          done
       - name: Metal frame time
         if: success() || failure()
         run: |

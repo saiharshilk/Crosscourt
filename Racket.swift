@@ -24,6 +24,11 @@ final class Racket {
     var pose:CourtPose?, neutral:CourtPose?
     var identity="",error="", stage=0,tapCount=0,toss=0,previousSeq = -1
     var phoneAt=0.0, poseAt=0.0, previewAt=0.0, stillSince=0.0, coolUntil=0.0
+    private var axes=GyroOrder()
+    var steadyAt=0.0, swingPeak:Float=0, swingUntil=0.0
+    // A small movement that has not come forward. It counts if nothing better follows.
+    private struct Flick {var at:Double,level:Float,shot:Stroke,aim:V,curve:Float,side:Bool}
+    private var flick:Flick?, loadedAt=0.0
     var gravity=V.zero,patterns=[V](),peak=V.zero,peakSpeed:Float=0
     var armed=false, raised=false,readyAt:Float?
     var mirror:Bool {paired && !started && !menu}
@@ -204,6 +209,37 @@ final class Racket {
         } else {return .zero}
         return V(sign*limit((distance-0.34)*3.5),0,0)
     }
+    // Racket speed through the ball, or plain rotation without a screen angle.
+    func strength(_ speed:Float,_ fore:Bool,_ stamp:Double)->Float {
+        hasScreen ? window.through(stamp,fore)+speed*0.0004:speed*0.01
+    }
+    // Shot type from what the racket does: rising through the ball adds
+    // topspin, an open face lifts a lob, and cutting down slices or drops.
+    func choose(_ gesture:SwingRead,_ stamp:Double)->Stroke {
+        guard hasScreen else {return gesture.cut ? .slice:.drive}
+        let open=window.open(screen.normal,gesture.forehand),rise=window.climb(stamp)
+        if open>0.50 && rise > -0.30 {return .lob}
+        // A drop shot is a slice hit softly with the face well open.
+        if gesture.cut {return open>0.58 && window.through(stamp,gesture.forehand)<2.4 ? .drop:.slice}
+        // A closed face only clears the net by brushing up the ball.
+        return rise>0.55 || open < -0.30 ? .top:.drive
+    }
+    // How much more the swing wraps around the body than its calibration did.
+    func swerve(_ arc:V,_ reference:V)->Float {
+        simd_dot(direction(gravity),direction(arc))-simd_dot(direction(gravity),direction(reference))
+    }
+    // Direction follows the string bed. The swing path adds a little, measured
+    // against the same player's calibration swing.
+    func aim(_ arc:V,_ p:CourtPose,base:CourtPose,_ shot:Stroke)->V {
+        let sign:Float=g.leftGrip ? -1:1
+        let normal=screen.normal
+        let face=hasScreen && normal.z>0 ? -normal:normal
+        let fore=shot == .serve || g.forehand ?? (simd_dot(direction(arc),direction(patterns[0]))>simd_dot(direction(arc),direction(patterns[1])))
+        let reference=shot == .serve ? patterns[2]:fore ? patterns[0]:patterns[1]
+        let x=limit(swerve(arc,reference)*(hasScreen ? 0.18:0.62)+(hasScreen ? face.x*sign*0.84:0)+(p.tilt-base.tilt)*0.4,-1,1)
+        let lift=limit(window.open(hasScreen ? normal:nil,fore)*0.85,-1,1)
+        return V(x,0,lift*0.25)
+    }
     func updateWrist(_ rate:V,_ down:V,_ gap:Double) {
         let t=Float(min(0.06,max(0.008,gap)))
         let vertical=direction(down)
@@ -225,10 +261,13 @@ final class Racket {
         let gap=stamp-phoneAt
         if gap>0.45 {pause();stillSince=0;peak = .zero}
         phoneAt=stamp;previousSeq=packet.seq
-        let tapped=packet.tap != tapCount;tapCount=packet.tap
+        // Reloading the page starts its count again, which is not a tap.
+        let tapped=packet.tap>tapCount;tapCount=packet.tap
 
         let a=packet.rate,b=packet.gravity,c=packet.acceleration
-        var rate=V(a[1],a[2],a[0])
+        // Phones send rotationRate as x, y, z, but the first web spec listed z
+        // first. Trust whichever order matches how the phone really turned.
+        var rate=axes.read(a,packet.angles,packet.time)
         let down=V(b[0]-c[0],b[1]-c[1],b[2]-c[2])
         // Some browser samples lack a gyro reading. Use the change in
         // gravity direction when both readings are close to one g.
@@ -239,9 +278,13 @@ final class Racket {
         }
         lastUp=abs(simd_length(down)-9.81)<1.2 ? direction(down):.zero
         lastTime=packet.time
-        screen.sample(packet.angles,stamp,gap,g.leftGrip,reset:stage==0 && simd_length(rate)<22)
+        screen.sample(packet.angles,stamp,gap,g.leftGrip,reset:stage==0 && simd_length(rate)<22,rate)
         updateWrist(rate,down,gap)
         let speed=simd_length(rate)
+        if hasScreen {
+            window.observe(screen.shaft,screen.normal,stamp)
+            if packet.angles != nil {rate=screen.neutral(rate)}
+        }
         if gap>0.15 || tapped {path.removeAll()}
         let arc=travel(rate,elapsed>0 && elapsed<0.15 ? elapsed:Float(gap),stamp)
         level=simd_length(arc)
@@ -251,7 +294,12 @@ final class Racket {
         if tapped {tap();return}
         if stage==0 {
             needsLevel=packet.angles.map{abs(ScreenFrame.attitude($0).act(right).z)<0.76} ?? false
-            if p.profile || needsLevel || speed>22 || simd_length(down)<4 {stillSince=0;return}
+            // One missed shoulder or a twitch should not restart the countdown.
+            if p.profile || needsLevel || speed>22 || simd_length(down)<4 {
+                if stamp-steadyAt>0.30 {stillSince=0}
+                return
+            }
+            steadyAt=stamp
             if stillSince==0 {stillSince=stamp;gravity=down;baseSamples=0;centreSum = .zero;widthSum=0}
             gravity=mix(gravity,down,0.12)
             baseSamples+=1;centreSum+=p.center;widthSum+=p.width
@@ -263,12 +311,28 @@ final class Racket {
             }
             return
         }
-        if playing,g.state == .live,g.wantsInput,g.release != nil,stamp<coolUntil-0.30,
-           let side=g.forehand,hasScreen,g.queued != .slice,g.queued != .lob {
-            let follow=window.read(stamp,screen.normal,side,speed,servePeak)
-            if follow.cut && follow.forehand==side {
-                g.queued = .slice;g.spinEstimate=Stroke.slice.spin*(0.48+0.6*g.power)
-                g.predict()
+        // The swing registers as it starts forward so timing stays crisp. Shot and
+        // direction are then refined up to its fastest point.
+        if playing,g.state == .live,g.wantsInput,g.release != nil,hasScreen || stamp<swingUntil {
+            // The ball decides the wing once the feet are set. Taking the racket
+            // back for a backhand looks like a forehand on its own.
+            let fore=g.plan.map{[2,7].contains($0.track)} ?? g.forehand ?? true
+            let gesture=window.read(stamp,hasScreen ? screen.normal:nil,fore,speed,servePeak,trust:2)
+            let force=strength(speed,fore,stamp)
+            let late=stamp>=swingUntil
+            if late ? force>swingPeak*1.2 && window.swinging(stamp,fore,0.85):force>swingPeak*1.02 {
+                if late {
+                    // The first movement was only a waggle. This is the swing.
+                    g.release=g.remaining-0.14+Float(min(0.06,max(0,now-stamp)))
+                    swingUntil=stamp+0.18
+                }
+                swingPeak=force
+                let shot=choose(gesture,stamp)
+                g.motionAim=aim(arc,p,base:neutral ?? p,shot)
+                if shot != g.queued {
+                    g.queued=shot;g.spinEstimate=shot.spin*(0.48+0.6*g.power)
+                    g.predict()
+                }
             }
         }
         guard !menu && stamp>=coolUntil else {path.removeAll();return}
@@ -284,39 +348,62 @@ final class Racket {
         }
         guard let base=neutral else {return}
         let templateFore=simd_dot(direction(arc),direction(patterns[0]))>simd_dot(direction(arc),direction(patterns[1]))
-        let gesture=window.read(stamp,hasScreen ? screen.normal:nil,templateFore,speed,servePeak)
+        // In a point the ball usually settles which wing it is.
+        let likely=playing && hasScreen ? g.plan.map{[2,7].contains($0.track)} ?? templateFore:templateFore
+        let gesture=window.read(stamp,hasScreen ? screen.normal:nil,likely,speed,servePeak,trust:playing && hasScreen ? 2:0.15)
         if mirror {
-            // Let the wrist descend before committing to a slice. Keep
-            // the peak label visible during the return to ready position.
-            if speed<22 {peakSpeed=0}
-            if moved && (speed>peakSpeed || (gesture.cut && stamp-readAt<0.24)) {
-                peakSpeed=max(peakSpeed,speed);reading=gesture;readAt=stamp
+            // Judge the stroke at its fastest point, as in play. Keep that
+            // label visible during the return to the ready position.
+            if speed<22 && stamp-readAt>0.6 {peakSpeed=0}
+            let force=gesture == .serve || gesture == .smash ? speed*0.012:strength(speed,gesture.forehand,stamp)
+            // Follow a stroke up to its peak. Taking the racket back and coming to
+            // rest are not strokes.
+            let settling=stamp-readAt>0.12 && stamp-readAt<0.6
+            if moved && force>max(hasScreen ? 0.9:0,peakSpeed*(settling ? 1.12:1)) {
+                peakSpeed=force;reading=gesture;readAt=stamp
             }
             return
         }
         guard playing else {return}
         if speed<20 && g.state == .ready && simd_length(down)>5 {gravity=mix(gravity,down,0.01)}
         let serving=g.state == .toss
-        let reference=serving ? patterns[2]:(gesture.forehand ? patterns[0]:patterns[1])
         let delay=Float(min(0.06,max(0,now-stamp)))
-        let window=g.tolerance
+        let reach=g.tolerance
         guard g.wantsInput,g.release==nil,
-              serving ? g.remaining<=0.95:abs(g.remaining-0.14+delay)<=window else {
-            path.removeAll();return
+              serving ? g.remaining<=0.95:abs(g.remaining-0.14+delay)<=reach else {
+            // The take-back often starts before the timing window opens.
+            if g.release==nil && g.state == .live && window.loading(stamp,likely) {loadedAt=stamp}
+            path.removeAll();flick=nil;return
         }
-        guard moved || (g.volleyWindow && level>=4.5) else {return}
-        path.removeAll();coolUntil=stamp+0.42
-        let sign:Float=g.leftGrip ? -1:1
-        let yaw=simd_dot(direction(gravity),direction(arc))
-        let roll=simd_cross(direction(gravity),direction(down))
-        let wrist=g.leftGrip ? p.lw:p.rw
-        let height=wrist.map{(p.center.y-$0.y)/base.width} ?? 0
-        let face=hasScreen && screen.normal.z>0.38 ? -screen.normal:screen.normal
-        let lift=limit((hasScreen ? face.y*0.85:roll.x*0.65+roll.z*sign*0.55)+height*0.45,-1,1)
-        let shot:Stroke=serving ? .serve:gesture.cut ? .slice:lift>0.52 ? .lob:lift>0.15 ? .top:lift < -0.55 ? .drop:lift < -0.18 ? .slice:.drive
+        let started=moved || (g.volleyWindow && level>=4.5)
         let side=serving || gesture.forehand
-        let aimX=limit((yaw-simd_dot(direction(gravity),direction(reference)))*0.62+(hasScreen ? face.x*sign*0.84:roll.y*0.72)+(p.tilt-base.tilt)*0.4,-1,1)
-        let aim=V(aimX,0,lift*0.25)
-        g.swing(shot,aim,serving ? 0:yaw*sign*0.95,side,delay)
+        let shot:Stroke=serving ? .serve:choose(gesture,stamp)
+        let aimed=aim(arc,p,base:base,shot)
+        let curve=serving ? 0:swerve(arc,side ? patterns[0]:patterns[1])*(g.leftGrip ? -0.6:0.6)
+        if hasScreen && !serving {
+            // Time the hit from the forward swing. Taking the racket back is
+            // preparation, however early it starts.
+            let back=window.loading(stamp,likely)
+            if back || !started || !window.swinging(stamp,likely,g.volleyWindow ? 0.45:0.85) {
+                if back {loadedAt=stamp;flick=nil}
+                else if started && stamp-loadedAt>0.6 && level>(flick?.level ?? 0) {
+                    flick=Flick(at:flick?.at ?? stamp,level:level,shot:shot,aim:aimed,curve:curve,side:side)
+                }
+                // Once the ball is here, take a wrist flick from when it began,
+                // or a swing that is still on its way.
+                guard g.remaining<0.07 else {return}
+                if let f=flick {
+                    // A real swing in the last moments still takes over.
+                    flick=nil;path.removeAll();coolUntil=stamp+0.42;swingPeak=0.85;swingUntil=stamp+0.18
+                    g.swing(f.shot,f.aim,f.curve,f.side,delay+Float(stamp-f.at))
+                    return
+                }
+                guard started && speed>45 else {return}
+            }
+            flick=nil
+        } else if !started {return}
+        path.removeAll();coolUntil=stamp+0.42
+        swingPeak=strength(speed,side,stamp);swingUntil=stamp+(hasScreen ? 0.18:0.6)
+        g.swing(shot,aimed,curve,side,delay)
     }
 }

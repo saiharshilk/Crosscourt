@@ -16,7 +16,16 @@ Approximate visual cues from the supplied recording
 | 23.6–28.6 | Backhand slice with screen inward |
 | 37.5–40 | Forceful overhead |
 
-The mirror estimates a high swing from wrist height and compares its speed with the calibrated serve. During a point, the toss and ball height determine serve and overhead eligibility. A downward wrist path with a visible face angle can apply slice during a volley.
+The mirror estimates a high swing from wrist height and compares its speed with the calibrated serve. During a point, the toss and ball height determine serve and overhead eligibility.
+
+How a swing is read
+
+- **Wing.** The hand position, the way the racket comes round and whether the screen turns in. During a point the ball settles it.
+- **Timing.** Measured from the forward swing. Taking the racket back never counts as the hit. A small wrist flick counts from where it began, unless a real swing follows.
+- **Shot.** The face angle over the last 0.2 seconds and the climb of the racket head. Closed or climbing gives topspin, open and dropping gives a slice, wide open gives a lob, and soft and wide open gives a drop shot.
+- **Gyro axes.** Browsers have used two orders. The game compares both with the change in phone angle and keeps the one that matches.
+
+The --racket-test run swings the game's captured strokes in front of a simulated phone and camera, with noise and an 80 ms camera delay. It checks both hands, both gyro orders, the shot played and the timing score. It is not a substitute for a session with a real iPhone.
 
 Run the synthetic tests with the built executable and --racket-test. For optional camera-only regression testing, run these commands from Source with MOV set to the original 3420 by 2224 recording path.
 
