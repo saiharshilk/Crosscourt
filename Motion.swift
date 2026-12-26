@@ -104,7 +104,8 @@ struct Pose {
             shift+=(ready+V(sign*0.08,-0.08,-0.13)-hand)*(0.52*block)
             targetAxis=V(sign*0.56,0.77,-0.30)
             amount=0.59*set+0.36*block
-            support(self[.LShoulder]-side*0.18+forward*0.31-up*0.23,
+            let brace:V=forward*0.31-up*0.23-side*0.18
+            support(self[.LShoulder]+brace,
                     0.62*pulse(-0.29,0.045,0.39))
         case .slice:
             let load=pulse(-0.59,-0.22,0)
@@ -112,14 +113,17 @@ struct Pose {
             shift=V(0,0.11,-0.025)*load+V(sign*0.04,-0.09,-0.085)*cut
             targetAxis=V(sign*0.72,t<0 ? 0.65:0.12,-0.5)
             amount=0.48*load+0.32*cut
-            support(self[.LShoulder]-side*0.50-forward*0.16-up*0.19,
+            let spread:V=side*0.50+forward*0.16+up*0.19
+            support(self[.LShoulder]-spread,
                     0.74*pulse(-0.115,0.19,0.61))
         case .smash:
             // Track the lob with the free arm instead of tossing a ball.
             support(self[.LShoulder]+up*0.53+forward*0.28,
                     0.91*pulse(-0.78,-0.30,-0.035))
             let set=pulse(-0.72,-0.43,-0.16)
-            shift=(self[.RShoulder]+side*0.32+up*0.15-forward*0.11-hand)*(set*0.61)
+            let cock:V=side*0.32+up*0.15-forward*0.11
+            let above:V=self[.RShoulder]+cock-hand
+            shift=above*(set*0.61)
             targetAxis=up-forward*0.42
             amount=set*0.48
         case .none:return
@@ -188,9 +192,11 @@ struct Pose {
         case 3:
             let drive=window(-0.5,-0.23,0.26,0.58)
             let lift=ease((t+0.015)/0.21)
-            self[.RElbow]=guide(s,e,h,side*0.09+forward*0.11+up*(0.17*lift-0.06),drive*0.58)
-            self[.LElbow]=guide(self[.LShoulder],self[.LElbow],self[.LHand],
-                                -side*0.12+forward*0.08-up*0.085,drive*0.55)
+            let rise:Float=0.17*lift-0.06
+            let lead:V=side*0.09+forward*0.11+up*rise
+            let rest:V=forward*0.08-side*0.12-up*0.085
+            self[.RElbow]=guide(s,e,h,lead,drive*0.58)
+            self[.LElbow]=guide(self[.LShoulder],self[.LElbow],self[.LHand],rest,drive*0.55)
         case 4:
             let drive=window(-0.32,-0.05,0.27,0.54)
             self[.RElbow]=mix(e,mix(s,h,0.485)-up*0.026,drive*0.79)
@@ -494,7 +500,10 @@ struct Athlete {
     var cancelled=false, clip=0, time:Float=10, split:Float=10, weight:Float=0
     var offset=V.zero, open:Float=0
     var size:Float=1
+    // Where the feet are heading, so the last steps can be measured out.
+    var goal:V?
     mutating func move(_ target:V,_ maxSpeed:Float) {
+        goal=target
         let d=target-pos
         let v=d*min(16,maxSpeed/max(0.001,simd_length(d)))
         let dv=v-velocity
@@ -699,90 +708,5 @@ struct Athlete {
         let extensionWeight:Float = clip==6 ? 1:0.60
         p.balanceTorso(max(run*0.65,extensionWeight*ease(weight)))
         return p
-    }
-}
-
-// A sole stays in court coordinates between landing and toe-off. Work in
-// player-facing metres so the same solver serves both ends and both grips.
-struct CourtFeet {
-    struct Shoe {
-        var point=V.zero, toe=V.zero, start=V.zero, startToe=V.zero
-        var elapsed:Float=0, duration:Float=0
-        var planted:Bool {duration==0}
-    }
-    var shoes=[Shoe(),Shoe()]
-    var lastRoot:V?
-    var next=0
-    var wasAirborne=false
-
-    mutating func solve(_ p:inout Pose,_ a:Athlete,_ end:Int,_ delta:Float,_ mirrored:Bool=false) {
-        var root=local(a.pos,end)/a.size
-        var velocity=local(a.velocity,end)/a.size
-        if mirrored {root.x *= -1;velocity.x *= -1}
-        let speed=simd_length(velocity)
-        let reset=delta>0.15 || lastRoot==nil || simd_distance(root,lastRoot ?? root)>0.65
-        lastRoot=root
-        let hop=a.splitLift>0.001 || (a.clip==6 && a.weight>0.7 && p[.LAnkle].y>0.125 && p[.RAnkle].y>0.125)
-        let moving=ease((speed-0.2)/2.5)
-        let landing=wasAirborne && !hop
-        wasAirborne=hop
-        let lead=velocity.x>0 ? 1:0
-        if reset || landing {next=lead}
-        // Start the next step before the loaded leg reaches full extension.
-        let travelTime=limit(0.53/max(speed,0.1),0.095,0.205)
-        for i in [next,1-next] {
-            let sign:Float=i==0 ? -1:1
-            let ankle:Joint=i==0 ? .LAnkle:.RAnkle
-            let toe:Joint=i==0 ? .LToe:.RToe
-            let knee:Joint=i==0 ? .LKnee:.RKnee
-            let hip:Joint=i==0 ? .LHip:.RHip
-            let raw=p[ankle]
-            let width:Float=0.21+0.03*abs(velocity.x)/max(speed,0.01)
-            var goal=mix(raw,V(sign*width,0.09,sign*0.045),moving)
-            goal.y=0.09
-            let toeDir=mix(p[toe]-raw,V(sign*0.047,-0.06,-0.16),moving)
-            let yaw=atan2(toeDir.x,-toeDir.z)
-            let flat=V(sin(yaw)*0.16,-0.06,-cos(yaw)*0.16)
-            var shoe=shoes[i]
-            if reset || hop || landing {
-                shoe=Shoe(point:root+goal,toe:flat)
-                if hop {shoe.point.y=max(raw.y,0.09+a.splitLift)}
-            } else {
-                let other=shoes[1-i]
-                let due=other.planted || other.elapsed>other.duration*limit(1.34-speed*0.155,0.52,1)
-                let error=simd_distance(shoe.point,root+goal)
-                let extended=simd_distance(shoe.point,root+p[hip]+velocity*0.033)>0.925
-                let urgent=error>0.33 || (raw.y>0.14 && speed<1)
-                let behind=simd_dot(root+goal-shoe.point,velocity)>=0
-                let advance=error>0.095 && (i==next || speed<0.35) && behind
-                if shoe.planted && ((extended && behind && error>0.10) || (due && (urgent || advance))) {
-                    shoe.start=shoe.point;shoe.startToe=shoe.toe
-                    shoe.duration=travelTime;shoe.elapsed=0
-                    next=1-i
-                }
-                if !shoe.planted {
-                    shoe.elapsed+=delta
-                    let t=limit(shoe.elapsed/shoe.duration)
-                    let anticipation=min(i==lead ? 0.14:0.17,speed*0.045)
-                    let target=root+goal+velocity*(anticipation/max(speed,0.01))
-                    shoe.point=mix(shoe.start,target,ease(t))
-                    shoe.toe=mix(shoe.startToe,flat,ease(t))
-                    let arc=sin(Float.pi*t)
-                    shoe.point.y=0.09+arc*max(0.065+moving*0.07,raw.y-0.09)
-                    shoe.toe.y-=arc*0.045
-                    if t>=1 {shoe.duration=0;shoe.point.y=0.09}
-                }
-            }
-            shoes[i]=shoe
-            let foot=shoe.point-root
-            p[ankle]=foot;p[toe]=foot+shoe.toe
-            // Bend toward the original knee plane with a forward bias.
-            let span=foot-p[hip], length=max(0.01,simd_length(span))
-            let axis=span/length
-            let pole=p[knee]-p[hip]+V(sign*0.04,0,-0.15)
-            let bend=pole-axis*simd_dot(axis,pole)
-            let radius=sqrt(max(0.001,0.441*0.441-length*length*0.25))
-            p[knee]=p[hip]+span*0.50+bend*(radius/max(0.01,simd_length(bend)))
-        }
     }
 }

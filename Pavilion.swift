@@ -10,7 +10,7 @@ final class Pavilion {
         frame.box(V(0,1.47,0.07),V(6.22,2.12,0.12),0x0b201d,0.05)
         frame.box(V(0,1.47,0.14),V(6.08,1.99,0.025),0xad843a)
         parent.addChildNode(frame.flattenedClone())
-        display.lightingModel = .constant
+        Finish.glow(display,2.5)
         display.diffuse.mipFilter = .linear
         display.diffuse.maxAnisotropy=8
         parent.plane(V(0,1.47,0.16),6,1.92,display)
@@ -18,7 +18,7 @@ final class Pavilion {
     func update(_ g:Match) {
         let score=g.score
         let match=g.mode == .match
-        let rows=match ? ["YOU","VALE",String(score.games[0]),String(score.games[1]),score.display(0),score.display(1)] :
+        let rows=match ? ["ROWAN","VALE",String(score.games[0]),String(score.games[1]),score.display(0),score.display(1)] :
             ["IN","TRIES","","",String(g.hits),String(g.attempts)]
         guard previous != rows else {return}
         previous=rows

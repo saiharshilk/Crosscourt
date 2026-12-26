@@ -1,0 +1,65 @@
+# Builds the app on real Macs and runs every automated check it ships with.
+name: Mac checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: mac-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: Build and play
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh
+      - name: Gameplay, footwork and keyboard
+        run: ./test.sh
+      - name: Phone tracking simulation
+        if: success() || failure()
+        run: ../Crosscourt.app/Contents/MacOS/Crosscourt --racket-test
+      - name: Phone page and HTTPS pairing
+        if: success() || failure()
+        run: |
+          node Tests/phone.js
+          python3 Tests/link.py
+  render:
+    name: Render on Apple silicon
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
+      - name: Render the game
+        run: |
+          mkdir -p captures
+          app=../Crosscourt.app/Contents/MacOS/Crosscourt
+          $app --capture captures --screenshots
+          $app --capture captures --controller-ui
+          $app --capture captures --weather
+          ls -la captures
+      - name: Preview in the log
+        run: |
+          for f in captures/*.png; do
+            sips -Z 1000 -s format jpeg -s formatOptions 60 "$f" --out /tmp/p.jpg >/dev/null
+            echo "IMG $(basename "$f") $(base64 -i /tmp/p.jpg | tr -d '\n')"
+          done
+      - name: Metal frame time
+        if: success() || failure()
+        run: |
+          app=../Crosscourt.app/Contents/MacOS/Crosscourt
+          $app --metal-test
+          $app --metal-test --fast
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: captures
+          retention-days: 7

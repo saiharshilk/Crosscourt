@@ -16,6 +16,9 @@ final class RacketLink {
     let token=UUID().uuidString, queue=DispatchQueue(label:"club.harbour.racket")
     var listener:NWListener?, clients=[ObjectIdentifier:NWConnection]()
     var phone="", sequence = -1
+    // Seconds without a complete request before a connection is dropped.
+    var patience=30.0
+    private var heard=[ObjectIdentifier:DispatchTime]()
     var receive:((Packet)->Void)?, ready:((String,URL)->Void)?, failed:((String)->Void)?
     private let page=try! Data(contentsOf:assets.appendingPathComponent("racket.html"))
     static func address()->String? {
@@ -91,10 +94,19 @@ final class RacketLink {
         guard clients.count<12 else {c.cancel();return}
         let key=ObjectIdentifier(c);clients[key]=c
         c.stateUpdateHandler={ [weak self] state in
-            switch state {case .failed,.cancelled:self?.clients[key]=nil;default:break}
+            switch state {case .failed,.cancelled:self?.clients[key]=nil;self?.heard[key]=nil;default:break}
         }
-        c.start(queue:queue);read(c,Data())
-        queue.asyncAfter(deadline:.now()+30){[weak c] in c?.cancel()}
+        heard[key] = .now()
+        c.start(queue:queue);read(c,Data());expire(c)
+    }
+    // Close idle connections only. Safari streams a whole match over one, and
+    // cutting it would drop packets for a new handshake in the middle of a rally.
+    private func expire(_ c:NWConnection) {
+        guard let last=heard[ObjectIdentifier(c)] else {return}
+        queue.asyncAfter(deadline:last+patience){[weak self,weak c] in
+            guard let self=self,let c=c,let latest=self.heard[ObjectIdentifier(c)] else {return}
+            if latest+self.patience <= .now() {c.cancel()} else {self.expire(c)}
+        }
     }
     private func read(_ c:NWConnection,_ prior:Data) {
         c.receive(minimumIncompleteLength:1,maximumLength:8192){[weak self] data,_,done,error in
@@ -107,6 +119,7 @@ final class RacketLink {
             let body=all[end.upperBound...]
             if body.count<length && !done {self.read(c,all);return}
             guard body.count==length else {c.cancel();return}
+            self.heard[ObjectIdentifier(c)] = .now()
             var status="403 Forbidden",payload=Data(),mime="text/plain"
             if lines.first=="GET / HTTP/1.1" {
                 status="200 OK";payload=self.page;mime="text/html; charset=utf-8"
@@ -115,7 +128,9 @@ final class RacketLink {
                 status="204 No Content";self.phone=p.id
                 if p.seq>self.sequence {self.sequence=p.seq;self.receive?(p)}
             }
-            let size=payload.isEmpty ? "":"Content-Length: "+String(payload.count)+"\r\n"
+            // Without a length Safari waits on refused requests, such as its icon
+            // lookups, and each one holds a connection open.
+            let size=status.hasPrefix("204") ? "":"Content-Length: "+String(payload.count)+"\r\n"
             let header="HTTP/1.1 "+status+"\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\nContent-Type: "+mime+"\r\n"+size+"\r\n"
             c.send(content:Data(header.utf8)+payload,completion:.contentProcessed{[weak self] e in
                 if e != nil || done {c.cancel()} else {self?.read(c,Data())}

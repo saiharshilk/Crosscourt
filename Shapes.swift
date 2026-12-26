@@ -14,7 +14,7 @@ func mat(_ n:Int)->SCNMaterial {
     let m=SCNMaterial()
     m.diffuse.contents=color(n);m.lightingModel = .physicallyBased
     m.roughness.contents=0.72
-    if [0x89928b,0xad843a,0x24272a,0x84958c].contains(n) {m.metalness.contents=0.83;m.roughness.contents=0.31}
+    if [0x89928b,0xad843a,0x24272a,0xb9bec2,0xb99545].contains(n) {m.metalness.contents=0.85;m.roughness.contents=0.33}
     materials[n]=m;return m
 }
 func map(_ file:String,_ lit:Bool=false)->SCNMaterial {
@@ -34,6 +34,26 @@ extension SCNNode {
         let b=SCNBox(width:CGFloat(size.x),height:CGFloat(size.y),length:CGFloat(size.z),chamferRadius:r)
         b.chamferSegmentCount=2
         return add(b,p,c)
+    }
+    // Box with metric texture coordinates, so tiled surfaces keep one scale.
+    @discardableResult func slab(_ p:V,_ size:V,_ material:SCNMaterial,_ tile:Float=0.5)->Node {
+        var v=[SCNVector3](),normal=[SCNVector3](),uv=[CGPoint](),index=[Int32]()
+        for axis in 0..<3 {
+            for sign:Float in [-1,1] {
+                let a=(axis+1)%3,b=(axis+2)%3,base=Int32(v.count)
+                for (s,t) in [(Float(-1),Float(-1)),(1,-1),(1,1),(-1,1)] {
+                    var q=V.zero,n=V.zero
+                    q[axis]=sign*size[axis]/2;q[a]=s*size[a]/2;q[b]=t*size[b]/2;n[axis]=sign
+                    v.append(SCNVector3(q));normal.append(SCNVector3(n))
+                    let along=axis==0 ? (q.z,q.y):axis==1 ? (q.x,q.z):(q.x,q.y)
+                    uv.append(CGPoint(x:CGFloat((along.0+p.x)*tile),y:CGFloat(-(along.1+p.y)*tile)))
+                }
+                index += sign>0 ? [base,base+1,base+2,base,base+2,base+3]:[base,base+2,base+1,base,base+3,base+2]
+            }
+        }
+        let g=SCNGeometry(sources:[SCNGeometrySource(vertices:v),SCNGeometrySource(normals:normal),SCNGeometrySource(textureCoordinates:uv)],elements:[SCNGeometryElement(indices:index,primitiveType:.triangles)])
+        g.firstMaterial=material
+        return add(g,p)
     }
     @discardableResult func oval(_ p:V,_ size:V,_ c:Int,_ segments:Int=16)->Node {
         let b=SCNSphere(radius:1);b.segmentCount=segments

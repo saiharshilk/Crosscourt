@@ -403,15 +403,15 @@ do {
     print("Moving net stroke samples",count)
 }
 // Measure world-space shoe drift during a split, wide run, hit and return.
+// The ball of the foot is the contact point. The heel may rise around it.
 do {
     var locked=0, lifts=0
-    var slip:Float=0, reach:Float=0, jump:Float=0
+    var slip:Float=0, reach:Float=0, bones:Float=0
     for end in 0...1 {
         for mirrored in [true,false] {
             for rate in [30,60,120] {
                 var feet=CourtFeet()
                 var a=Athlete(size:end==0 ? 1:0.95)
-                var last:Pose?
                 for frame in 0..<(rate*3) {
                     let now=Float(frame)/Float(rate)
                     a.split=now-0.25
@@ -423,28 +423,141 @@ do {
                     let old=feet
                     feet.solve(&p,a,end,1/Float(rate),mirrored)
                     for i in 0...1 {
-                        let ankle:Joint=i==0 ? .LAnkle:.RAnkle
-                        let hip:Joint=i==0 ? .LHip:.RHip
+                        let (hip,knee,ankle)=i==0 ? (Joint.LHip,Joint.LKnee,Joint.LAnkle):(.RHip,.RKnee,.RAnkle)
+                        precondition(p[ankle].y>0.085 && p[knee].y>0.2)
                         reach=max(reach,simd_distance(p[ankle],p[hip]))
-                        if let prev=last {
-                            jump=max(jump,simd_distance(prev[ankle],p[ankle])*Float(rate))
-                            if feet.shoes[i].planted && old.shoes[i].planted && !feet.wasAirborne && !old.wasAirborne {
-                                for j in [ankle,i==0 ? Joint.LToe:Joint.RToe] {
-                                    let drift=simd_distance(p[j]+feet.lastRoot!,prev[j]+old.lastRoot!)
-                                    slip=max(slip,drift*a.size)
-                                }
+                        if feet.shoes[i].planted {
+                            bones=max(bones,abs(simd_distance(p[hip],p[knee])-CourtFeet.thigh),abs(simd_distance(p[knee],p[ankle])-CourtFeet.shin))
+                            if frame>0 && old.shoes[i].planted && !feet.wasAirborne {
+                                slip=max(slip,simd_distance(feet.shoes[i].ball,old.shoes[i].ball)*a.size)
                                 locked+=1
                             }
-                            if p[ankle].y>0.125 {lifts+=1}
                         }
+                        if p[ankle].y>0.125 {lifts+=1}
                     }
-                    last=p
                 }
             }
         }
     }
-    print("Shoe contacts",locked,"lift samples",lifts,"max drift",slip,"reach",reach,"speed",jump)
-    precondition(locked>300 && lifts>300 && slip<0.0001 && reach<0.96)
+    print("Shoe contacts",locked,"lift samples",lifts,"max drift",slip,"reach",reach,"bone error",bones)
+    precondition(locked>300 && lifts>300 && slip<0.0001 && reach<0.96 && bones<0.02)
+}
+
+// Walk through the order of play for the feet. Splits leave the ground and
+// land low, runs alternate, strokes load before they step in, and a serve
+// lands on the front foot with the back leg still in the air.
+do {
+    func bend(_ p:Pose,_ i:Int)->Float {
+        let (hip,knee,ankle)=i==0 ? (Joint.LHip,Joint.LKnee,Joint.LAnkle):(.RHip,.RKnee,.RAnkle)
+        let a=simd_normalize(p[hip]-p[knee]),b=simd_normalize(p[ankle]-p[knee])
+        return 180-acos(limit(simd_dot(a,b),-1,1))*180 / .pi
+    }
+    let frame:Float=1/60
+    for end in 0...1 {
+        for side:Float in [-1,1] {
+            // Side is the player's own right when positive.
+            var feet=CourtFeet(),a=Athlete()
+            var hover=0,low:Float=9,ready:Float=0,high:Float=0
+            for n in 0..<110 {
+                let t=Float(n)*frame
+                a.split=t-0.6
+                for _ in 0..<4 {a.move(local(V(t<0.66 ? 0:side*5,0,0),end),6.1)}
+                var p=a.pose(m,t,end)
+                feet.solve(&p,a,end,frame)
+                if n==12 {ready=min(bend(p,0),bend(p,1))}
+                if t<0.66 && !feet.shoes[0].planted && !feet.shoes[1].planted {hover+=1;high=max(high,feet.hips)}
+                if t>0.6 && t<0.78 {low=min(low,feet.hips)}
+                if t<0.45 {precondition(feet.steps.count<=2)}
+            }
+            // The two split landings come first, then the near foot leads.
+            let run=Array(feet.steps.dropFirst(feet.steps.count-4))
+            for (x,y) in zip(run,run.dropFirst()) {precondition(x != y)}
+            print("Split and run",end,side,"airborne frames",hover,"ready knee",ready,"hips",high,low,feet.steps)
+            precondition(hover>=5 && ready>45 && high-low>0.05)
+        }
+    }
+    for (clip,back) in [(2,1),(3,0),(4,0),(5,0)] {
+        var feet=CourtFeet(),a=Athlete(clip:clip),order=[(Int,Float)](),load:Float=0,heel:Float=0,moved:Float=0
+        for n in -60...45 {
+            a.time=Float(n)*frame
+            a.weight=ease((a.time+0.85)/0.2)*ease((0.80-a.time)/0.35)
+            let source=a.pose(m,0)
+            var p=source
+            let before=feet
+            feet.solve(&p,a,0,frame)
+            for i in 0...1 where n > -60 && feet.shoes[i].planted && !before.shoes[i].planted {order.append((i,a.time))}
+            if a.time > -0.4 && a.time < -0.15 {load=max(load,bend(p,back))}
+            if a.time>0 && a.time<0.16 {heel=max(heel,feet.shoes[back].heel)}
+            if n==0 {
+                moved=max(simd_distance(p.sweet,source.sweet),simd_distance(p[.RHand],source[.RHand]))
+                precondition(feet.shoes[0].planted && feet.shoes[1].planted)
+            }
+        }
+        let early=order.filter{$0.1<0},late=order.filter{$0.1>0.1}
+        print("Stroke steps",clip,order.map{"\($0.0==0 ? "L":"R")@"+String(format:"%.2f",$0.1)},"load",load,"heel",heel,"grip",moved)
+        // Load the back leg, step in with the front, then bring the back leg round.
+        precondition(early.count>=2 && early[early.count-2].0==back && early.last!.0==1-back)
+        precondition(late.first?.0==back && load>62 && heel>0.4 && moved<0.001)
+    }
+    do {
+        var feet=CourtFeet(),a=Athlete(clip:6,weight:1),order=[(Int,Float)](),load:Float=0,air=0
+        for n in -120...50 {
+            a.time=Float(n)*frame
+            a.weight=a.time>0.46 ? max(0,1-(a.time-0.46)/0.47):1
+            var p=a.pose(m,0)
+            let before=feet
+            feet.solve(&p,a,0,frame)
+            for i in 0...1 where n > -120 && feet.shoes[i].planted && !before.shoes[i].planted {order.append((i,a.time))}
+            if a.time > -0.5 && a.time < -0.2 {load=max(load,min(bend(p,0),bend(p,1)))}
+            if !feet.shoes[0].planted && !feet.shoes[1].planted {air+=1}
+            if n==0 {precondition(!feet.shoes[0].planted && !feet.shoes[1].planted)}
+        }
+        let down=order.filter{$0.1>0}
+        print("Serve steps",order.map{"\($0.0==0 ? "L":"R")@"+String(format:"%.2f",$0.1)},"load",load,"airborne frames",air)
+        precondition(load>65 && air>=8 && down.count>=2 && down[0].0==0 && down[0].1<0.25 && down[1].0==1 && down[1].1>0.35)
+    }
+    print("Split step, alternating strides, loading, step-in and serve landing passed")
+}
+
+// Play on with both sets of legs attached. Strides must alternate, feet must
+// stay above the grass and no foot may jump across the court between frames.
+do {
+    let match=Match(m)
+    match.reset(.match)
+    var feet=[CourtFeet(),CourtFeet()],prior:[(Pose,V)?]=[nil,nil],since=[0,0]
+    var taken=0,repeated=0,fastest:Float=0
+    for frame in 0..<7200 {
+        for _ in 0..<4 {
+            if match.state == .over {match.reset(.match)}
+            if match.state == .ready && frame%90==0 {match.press(49);match.lift(49)}
+            match.keys.removeAll()
+            let x=match.players[0].pos.x
+            if match.receiver==0,match.wantsInput,let c=match.plan {
+                if abs(c.body.x-x)>0.9 {match.keys.insert(c.body.x>x ? 2:0)}
+                if match.queued==nil && match.remaining<0.75 {let k=[38,40,49][frame%3];match.press(k);match.lift(k)}
+            } else if match.state == .live && abs(x)>0.5 {match.keys.insert(x>0 ? 0:2)}
+            match.step()
+        }
+        for i in 0...1 {
+            let a=match.players[i],count=feet[i].steps.last
+            var p=a.pose(m,match.clock,i)
+            let before=feet[i].steps
+            feet[i].solve(&p,a,i,1/60)
+            let root=feet[i].lastRoot!
+            precondition(p.joints.allSatisfy{simd_length($0).isFinite} && min(p[.LAnkle].y,p[.RAnkle].y)>0.08)
+            if let (q,at)=prior[i],simd_distance(at,root)<0.3 {
+                for j in [Joint.LAnkle,.RAnkle] {fastest=max(fastest,simd_distance(p[j]+root,q[j]+at)*60)}
+            }
+            if feet[i].steps != before,feet[i].walking {
+                taken+=1
+                if feet[i].steps.last==count && frame-since[i]<18 {repeated+=1}
+                since[i]=frame
+            }
+            prior[i]=(p,root)
+        }
+    }
+    print("Match footwork",taken,"running steps",repeated,"on the same foot, fastest",fastest)
+    precondition(taken>200 && Float(repeated)<Float(taken)*0.02 && fastest<18)
 }
 
 // Reproduce the close-camera one-handed practice return. The intercept

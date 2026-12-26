@@ -29,120 +29,25 @@ func segment(_ a:V,_ b:V,_ c:V,_ d:V,_ base:Q=Q(angle:0,axis:up))->M {
     return t
 }
 final class Human {
-    let data:Data,n:Int,e:SCNGeometryElement
-    var anchor=[V]()
+    let anchor:[V]
     let mesh=Node()
-    private var mapping:SCNGeometrySource?
-    struct Skin {
-        var p:SIMD4<Float>,normal:SIMD4<Float>,bones:SIMD4<UInt16>,weights:SIMD4<Float>
-    }
-    struct Vertex {
-        var p:SIMD4<Float>,normal:SIMD4<Float>,color:SIMD4<Float>
-    }
-    var skin=[Skin](),vertices=[Vertex]()
-    var transforms=[M](repeating:matrix_identity_float4x4,count:23)
-    var cloth=SCNMaterial()
+    var transforms=[M](repeating:matrix_identity_float4x4,count:25)
+    private let model:Model
     private var bones=[Node]()
     init(_ file:String) {
-        let raw=try! Data(contentsOf:assets.appendingPathComponent(file+".mesh"))
-        func read<T>(_ offset:Int,_ type:T.Type)->T { raw.withUnsafeBytes{$0.loadUnaligned(fromByteOffset:offset,as:type)} }
-        let count=Int(read(0,UInt32.self))
-        n=count
-        let m=Int(read(4,UInt32.self))
-        for i in 0..<17 {
-            let o=8+i*12
-            anchor.append(V(read(o,Float.self),read(o+4,Float.self),read(o+8,Float.self)))
-        }
-        let start=8+17*12, end=start+count*52
-        data=raw.subdata(in:start..<end)
-        e=SCNGeometryElement(data:raw.subdata(in:end..<raw.count),primitiveType:.triangles,primitiveCount:m,bytesPerIndex:4)
-        cloth.lightingModel = .physicallyBased;cloth.isDoubleSided=true
-        cloth.diffuse.contents=NSColor.white
-        if file=="Rowan" || file=="Vale" {
-            cloth.diffuse.contents=NSImage(contentsOf:assets.appendingPathComponent("Cotton.png"))
-            cloth.normal.contents=texture("Weave.png");cloth.normal.intensity=0.42
-            cloth.roughness.contents=0.74
-            cloth.shaderModifiers=[.surface:"""
-            #pragma body
-            float skin = smoothstep(0.48,0.52,_surface.diffuseTexcoord.x);
-            _surface.roughness = mix(0.78,0.54,skin);
-            float grazing=1.0-saturate(dot(_surface.normal,_surface.view));
-            float edge=grazing*grazing;
-            _surface.emission.rgb+=float3(0.12,0.14,0.16)*edge*edge*grazing;
-            float2 uv=_surface.diffuseTexcoord;
-            float fabric=(1.0-skin)*smoothstep(0.13,0.17,uv.y)*(1.0-smoothstep(0.45,0.48,uv.y));
-            // Bind-space cloth coordinates keep seams fixed through skinning.
-            float shorts=(1.0-skin)*smoothstep(0.501,0.507,uv.y)*(1.0-smoothstep(0.628,0.631,uv.y));
-            float hem=smoothstep(0.61,0.612,uv.y)*(1.0-smoothstep(0.614,0.616,uv.y));
-            float stripe=smoothstep(0.066,0.070,abs(uv.x-0.25));
-            float3 kit=mix(float3(0.035,0.123,0.106),float3(0.22,0.39,0.32),max(hem,stripe));
-            _surface.diffuse.rgb*=mix(float3(1.0),kit,shorts);
-            float seam=abs(uv.y-0.278-0.26*abs(uv.x-0.25));
-            float panel=1.0-smoothstep(0.002,0.006,seam);
-            _surface.diffuse.rgb*=1.0+fabric*(0.11-0.55*panel+0.028*sin(uv.y*440.0));
-
-            """]
-            cloth.diffuse.mipFilter = .linear
-            cloth.diffuse.maxAnisotropy=16
-        }
+        model=Model(file);anchor=model.anchor
+        mesh.geometry=model.geometry {Finish.athlete(file,$0)}
     }
-    func bind(_ parent:Node) {
-        parent.addChildNode(mesh)
-        data.withUnsafeBytes{ bytes in
-            for i in 0..<n {
-                let start=i*52
-                func read<T>(_ offset:Int,_ type:T.Type)->T { bytes.loadUnaligned(fromByteOffset:start+offset,as:type) }
-                let pos=SIMD4(read(0,Float.self),read(4,Float.self),read(8,Float.self),Float(1))
-                let normal=SIMD4(read(12,Float.self),read(16,Float.self),read(20,Float.self),Float(0))
-                let c=SIMD4<Float>(read(24,SIMD4<UInt8>.self))/255
-                vertices.append(Vertex(p:pos,normal:normal,color:SIMD4(pow(c.x,2.2),pow(c.y,2.2),pow(c.z,2.2),1)))
-                skin.append(Skin(p:pos,normal:normal,bones:read(28,SIMD4<UInt16>.self),weights:read(36,SIMD4<Float>.self)))
-            }
-        }
-    }
-    // Active players share a static vertex buffer between frames. The skeleton
-    // matrices map directly from model bind space into the player's local frame.
-    // Spectators are posed once on the CPU so they can be batched by section.
+    // One static vertex buffer serves every frame. The skeleton matrices map
+    // directly from model bind space into the player's local frame.
     func rig(_ parent:Node) {
-        bind(parent)
-        deform()
-        let weights=SCNGeometrySource(data:skin.map{$0.weights}.withUnsafeBytes{Data($0)},semantic:.boneWeights,vectorCount:n,usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:0,dataStride:16)
-        let indices=SCNGeometrySource(data:skin.map{SIMD4<UInt8>(truncatingIfNeeded:$0.bones)}.withUnsafeBytes{Data($0)},semantic:.boneIndices,vectorCount:n,usesFloatComponents:false,componentsPerVector:4,bytesPerComponent:1,dataOffset:0,dataStride:4)
+        parent.addChildNode(mesh)
         bones=transforms.map{_ in Node()}
         for b in bones {parent.addChildNode(b)}
         let bind=bones.map{_ in NSValue(scnMatrix4:SCNMatrix4Identity)}
-        let base=mesh.geometry!
-        mesh.skinner=SCNSkinner(baseGeometry:base,bones:bones,boneInverseBindTransforms:bind,boneWeights:weights,boneIndices:indices)
+        mesh.skinner=SCNSkinner(baseGeometry:mesh.geometry!,bones:bones,boneInverseBindTransforms:bind,boneWeights:model.weights,boneIndices:model.bones)
         mesh.skinner?.skeleton=parent
         mesh.boundingBox=(SCNVector3(-2,-0.4,-2),SCNVector3(2,3,2))
-    }
-    func deform() {
-        for i in 0..<n {
-            let v=skin[i]
-            var pt=SIMD4<Float>.zero,nor=pt
-            for j in 0..<4 {
-                if v.weights[j]<=0 {break}
-                let m=transforms[Int(v.bones[j])]
-                pt += (m*v.p)*v.weights[j]
-                nor += (m*v.normal)*v.weights[j]
-            }
-            vertices[i].p=pt;vertices[i].normal=nor
-        }
-        let buffer=vertices.withUnsafeBytes{Data($0)}
-        func source(_ s:SCNGeometrySource.Semantic,_ o:Int,_ width:Int=3)->SCNGeometrySource {
-            SCNGeometrySource(data:buffer,semantic:s,vectorCount:n,usesFloatComponents:true,componentsPerVector:width,bytesPerComponent:4,dataOffset:o,dataStride:48)
-        }
-        if mapping==nil {
-            let uv=skin.enumerated().map { index,v -> CGPoint in
-                let uniform=vertices[index].color.z>0.37
-                let u=(uniform ? 0.25:0.75)+v.p.x*0.36+v.p.z*0.05
-                return CGPoint(x:CGFloat(u),y:CGFloat(0.99-v.p.y*0.507))
-            }
-            mapping=SCNGeometrySource(textureCoordinates:uv)
-        }
-        let geometry=SCNGeometry(sources:[source(.vertex,0),source(.normal,16),source(.color,32,4),mapping!],elements:[e])
-        geometry.firstMaterial=cloth
-        mesh.geometry=geometry
     }
     private var previousShaft=V(0,1,0)
     private var lastRim=V.zero
@@ -175,10 +80,19 @@ final class Human {
             let j=3+s*7,k=7+s*8
             let a=anchor,b=p.joints
             let foot=b[j+3]-b[j+2]
-            let footRot=Q(angle:atan2(-foot.x,-foot.z),axis:up)*Q(angle:limit((foot.y+0.06)*5,-0.75,0.14),axis:right)
+            // The shoe bends at the ball of the foot, so the toes stay on the
+            // grass while the heel lifts.
+            let heading=Q(angle:atan2(-foot.x,-foot.z),axis:up)
+            let pitch=limit(atan2(foot.y,simd_length(V(foot.x,0,foot.z)))+0.359,-1.1,0.6)
+            let footRot=heading*Q(angle:pitch,axis:right)
             transforms[k]=segment(a[j],a[j+1],b[j],b[j+1],hips)
             transforms[k+1]=segment(a[j+1],a[j+2],b[j+1],b[j+2],footRot)
-            transforms[k+2]=placement(a[j+2],b[j+2]-up*0.011,footRot)
+            let sole=b[j+2]-up*0.011
+            transforms[k+2]=placement(a[j+2],sole,footRot)
+            let crease=a[j+2]+V(0,0.018-a[j+2].y,-0.124)
+            let ball=sole+footRot.act(crease-a[j+2])
+            let press=limit(1-(ball.y-0.02)/0.06)
+            transforms[23+s]=placement(crease,ball,heading*Q(angle:pitch*(1-press),axis:right))
             let sh=b[j+4],el=b[j+5],hand=b[j+6]
             let ray=direction(hand-el)
             var wrist=hand-ray*0.086
@@ -240,7 +154,6 @@ final class Human {
         }
         previousShaft=direction(p[.racketTip]-p[.RHand])
         if !update {return}
-        if bones.isEmpty {deform()}
-        else {for j in bones.indices {bones[j].simdTransform=transforms[j]}}
+        for j in bones.indices {bones[j].simdTransform=transforms[j]}
     }
 }

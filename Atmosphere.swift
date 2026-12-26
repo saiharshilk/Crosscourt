@@ -25,14 +25,17 @@ final class Atmosphere {
         let root=scene.rootNode
         let lens=camera.camera!
         lens.wantsHDR=true;lens.wantsExposureAdaptation=false
-        lens.exposureOffset=0.05;lens.bloomIntensity=0.14;lens.bloomThreshold=1.24
-        lens.bloomBlurRadius=5;lens.vignettingIntensity=0.29;lens.vignettingPower=0.52
+        lens.exposureOffset=0.32;lens.bloomIntensity=0.14;lens.bloomThreshold=2.3
+        lens.bloomBlurRadius=5;lens.vignettingIntensity=0.22;lens.vignettingPower=0.5
+        lens.saturation=1.04;lens.contrast=0.05
+        lens.screenSpaceAmbientOcclusionRadius=0.55;lens.screenSpaceAmbientOcclusionBias=0.025
+        lens.screenSpaceAmbientOcclusionDepthThreshold=0.25;lens.screenSpaceAmbientOcclusionNormalThreshold=0.25
         scene.lightingEnvironment.contents=skyProbe()
         scene.lightingEnvironment.intensity=0.69
         for light in [sun,sky,reflected] {
             light.light=SCNLight();light.light!.type = .directional;root.addChildNode(light)
         }
-        sun.simdPosition=V(-15,11,-13);sun.look(at:SCNVector3Zero)
+        sun.simdPosition=V(-12.5,15.5,-8.5);sun.look(at:SCNVector3Zero)
         sky.simdPosition=V(5,7,6);sky.look(at:SCNVector3Zero)
         reflected.simdPosition=V(0,-5,1);reflected.look(at:SCNVector3Zero)
         reflected.light!.color=color(0xc9dc95);reflected.light!.intensity=94
@@ -45,6 +48,9 @@ final class Atmosphere {
         turf.roughness.contents=texture("Dew.jpg")
         turf.ambientOcclusion.contents=texture("Bounce.png")
         for p in [turf.normal,turf.roughness,turf.ambientOcclusion] {p.mipFilter = .linear;p.maxAnisotropy=12}
+        let blades=SCNMaterialProperty()
+        Finish.texture(blades,"Blades.jpg",true)
+        turf.setValue(blades,forKey:"blades")
         turf.shaderModifiers=[.surface:Self.lawn]
         root.plane(.zero,24.32,40.96,turf,true)
         root.addChildNode(shafts)
@@ -100,17 +106,20 @@ final class Atmosphere {
             sun.light!.shadowMapSize=CGSize(width:pixels,height:pixels)
             sun.light!.shadowSampleCount=game.fast ? 4:12
             lens.bloomIntensity=game.fast ? 0:0.14
+            lens.screenSpaceAmbientOcclusionIntensity=game.fast ? 0:0.85
         }
-        sun.light!.color=NSColor(srgbRed:1,green:CGFloat(0.978-0.082*clear),blue:CGFloat(0.96-0.205*clear),alpha:1)
+        sun.light!.color=NSColor(srgbRed:1,green:CGFloat(0.985-0.045*clear),blue:CGFloat(0.97-0.185*clear),alpha:1)
         shafts.isHidden=game.fast || clear+mist < 0.02
         shafts.geometry!.firstMaterial!.setValue(SCNVector3(clear,mist,time),forKey:"aerosol")
-        sun.light!.intensity=CGFloat(365+clear*1180+mist*240-rain*160)
-        sun.light!.shadowColor=color(0x081225,CGFloat(0.15+clear*0.54+mist*0.19))
-        sky.light!.color=color(0xc2d8fa);sky.light!.intensity=CGFloat(398+state.y*144)
-        scene.lightingEnvironment.intensity=CGFloat(0.68+0.16*state.y-0.14*rain)
+        sun.light!.intensity=CGFloat(365+clear*1390+mist*240-rain*160)
+        sun.light!.shadowColor=color(0x121a22,CGFloat(0.15+clear*0.35+mist*0.17))
+        sky.light!.color=color(0xc2d8fa);sky.light!.intensity=CGFloat(430+state.y*144)
+        scene.lightingEnvironment.intensity=CGFloat(0.82+0.16*state.y-0.14*rain)
         scene.fogColor=NSColor(srgbRed:CGFloat(0.69+clear*0.27-rain*0.28),green:CGFloat(0.75+clear*0.08-rain*0.26),blue:CGFloat(0.8-clear*0.13-rain*0.22),alpha:1)
         scene.fogStartDistance=CGFloat(16-10*mist);scene.fogEndDistance=CGFloat(179+clear*39-rain*64-mist*83)
         scene.fogDensityExponent=2.25
+        // Clear days keep the painted sky. Cloud, rain and mist fade it to grey.
+        scene.background.intensity=CGFloat(2.7*clear+0.95*state.y+0.55*rain+1.2*mist)
         turf.setValue(SCNVector4(clear,rain,mist,time),forKey:"conditions")
         for (i,n) in vapour.enumerated() {
             let phase=(time*0.058+Float(i)*0.382).truncatingRemainder(dividingBy:1)
@@ -165,7 +174,9 @@ final class Atmosphere {
     private static let lawn="""
     #pragma arguments
     float4 conditions;
+    texture2d<float> blades;
     #pragma body
+    constexpr sampler tile(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(8));
     float2 p = (_surface.diffuseTexcoord - 0.5) * float2(24.32,40.96);
     float gust=conditions.w*0.13;
     float cloud=0.5+0.25*sin(dot(p,float2(0.34,0.21))+gust)+0.25*sin(dot(p,float2(-0.14,0.41))+gust*0.66);
@@ -179,9 +190,16 @@ final class Atmosphere {
     float turfMask=greenMask*(1.0-smoothstep(0.24,0.54,lawnColor.b));
     float nap=tanh(12.0*sin(p.x*2.29));
     float fleck=sin(p.x*13.8+p.y*8.1)*sin(p.y*16.1-p.x*6.9);
-    float border=smoothstep(5.44,5.54,abs(p.x));
-    float3 grass=lawnColor*float3(0.61,0.90,1.18)*(1.0+0.055*nap+0.036*fleck-0.12*border);
+    float3 grass=lawnColor*float3(1.00,0.76,1.04)*(1.0+0.050*nap+0.030*fleck);
     _surface.diffuse.rgb=mix(lawnColor,grass,turfMask);
+    // Two scales of drawn blades hide the repeat. The nap flips between passes.
+    float3 near=blades.sample(tile,float2(p.x,p.y*nap)*2.0).rgb;
+    float3 wide=blades.sample(tile,float2(p.x*0.83+p.y*0.56,p.y*0.83-p.x*0.56)*0.61).rgb;
+    // Dividing by the smallest mip keeps the court colour whichever way the
+    // renderer decodes the detail image.
+    float3 middle=blades.sample(tile,float2(0.5),level(10.0)).rgb;
+    float3 sward=near*wide/(middle*middle)*1.12;
+    _surface.diffuse.rgb*=mix(float3(1.0),clamp(sward,float3(0.25),float3(2.2)),0.62*(0.35+0.65*greenMask));
     float rough = 0.5 - pool*0.28 + (_surface.roughness-0.7)*0.19;
     if (wet>0.01) {
         float2 tile = p*3.0;

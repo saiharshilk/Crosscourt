@@ -12,7 +12,8 @@ final class Venue {
     let blur=Node()
     init() {
         let root=scene.rootNode
-        scene.background.contents=color(0x07152b)
+        scene.background.contents=texture("Sky.jpg")
+        scene.background.intensity=2.7
         camera.camera=SCNCamera();camera.camera!.zNear=0.12;camera.camera!.zFar=130
         for n in [camera,net,ball,shadow,marker,machine] {root.addChildNode(n)}
         air.install(scene,camera)
@@ -29,9 +30,8 @@ final class Venue {
         streak.firstMaterial=felt;blur.geometry=streak;blur.castsShadow=false
         root.addChildNode(blur)
         shadow.plane(.zero,0.38,0.29,sm,true)
-        let g=SCNSphere(radius:CGFloat(radius));g.segmentCount=24
-        let yellow=mat(0xe3ff28);yellow.emission.contents=color(0xaac200)
-        g.firstMaterial=yellow;ball.add(g)
+        let g=SCNSphere(radius:CGFloat(radius));g.segmentCount=48
+        g.firstMaterial=Finish.felt;ball.add(g)
         let ring=SCNTorus(ringRadius:0.27,pipeRadius:0.016)
         let indicator=mat(0xe5ff77);indicator.lightingModel = .constant
         ring.firstMaterial=indicator;marker.add(ring)
@@ -39,44 +39,9 @@ final class Venue {
         buildNet();grounds.install(root)
         for s:Float in [-1,1] {
             stands(V(s*11.8,0,0),-s*Float.pi/2,39.5)
-
-            let corner=root.add(nil,V(15.5*s,0,-23.1))
-            corner.eulerAngles.y = CGFloat(-s*0.785)
-            let trim=Node()
-            trim.box(V(0,5,-3.9),V(16,12,0.3),navy)
-            gallery(trim,16,-3.66)
-            for row in 0..<12 {
-                let h=Float(row)*0.46+2
-                trim.box(V(0,h,3-Float(row)*0.55),V(Float(row)*0.75+3,0.42,0.72),0x233d36)
-                for k in -2...2 {
-                    trim.box(V(Float(k)*0.62,h+0.19,3.42-Float(row)*0.55),V(0.44,0.046,0.12),0x6fabbe)
-                }
-            }
-            corner.addChildNode(trim.flattenedClone())
+            corner(s)
         }
         stands(V(0,0,-19.45),0,24)
-    }
-    func gallery(_ parent:Node,_ width:Float,_ depth:Float) {
-        // Recessed club boxes above the final tier, with two continuous
-        // brass rails, window mullions, and a slatted roof soffit.
-        let frame=Node()
-        frame.box(V(0,7.27,depth),V(width,0.35,1.4),teal)
-        let span=Int(width/1.5)
-        let size=width/Float(span)
-        for j in 0..<span {
-            let x=(Float(j)+0.5)*size-width/2
-            let tint=[0x374a47,0x293c38,0x495953,0x263a39][(j*13+j/3)%4]
-            let m=mat(tint)
-            m.roughness.contents=0.19;m.metalness.contents=0.63
-            frame.box(V(x,8.34,depth),V(size,1.95,0.08),tint)
-            frame.box(V(x-size/2,8.34,depth+0.15),V(0.084,2,0.29),0x20362b)
-            frame.rod(V(x,7.39,depth+0.56),V(x,8.07,depth+0.56),0.018,0xad843a)
-        }
-        for y:Float in [7.42,7.78,8.07,9.15] {
-            frame.rod(V(-width/2,y,depth+0.56),V(width/2,y,depth+0.56),0.026,0xad843a)
-        }
-        for z in 0..<9 {frame.box(V(0,9.4,depth+Float(z)*0.23),V(width,0.19,0.15),0x20382b)}
-        parent.addChildNode(frame.flattenedClone())
     }
     func buildFeeder() {
         let unit=Node()
@@ -98,123 +63,179 @@ final class Venue {
         machine.addChildNode(unit.flattenedClone())
         machine.simdPosition=V(0,0,-11.62)
     }
+    // Cord, headband and strap move together on a net cord. Posts stay planted.
     func buildNet() {
-        let mesh=map("net.png")
-        mesh.diffuse.wrapS = .repeat;mesh.diffuse.wrapT = .repeat
-        mesh.diffuse.contentsTransform=SCNMatrix4MakeScale(0.51,0.81,1)
-        // Keep the tape legible when only a few screen pixels wide.
-        let tape=mat(0xfaf9ef)
-        tape.emission.contents=color(0x979991)
-        mesh.shaderModifiers=[.fragment:"""
-        #pragma transparent
-        #pragma body
-        _output.color.a = min(1.0, _output.color.a*1.45+0.055);
-        """]
-        for j in -10..<10 {
-            let x=Float(j)*0.64, h=netHeight(x), h2=netHeight(x+0.64)
-            net.plane(V(x+0.32,h/2,0),0.641,h,mesh)
-            let band=net.box(V(x+0.32,(h+h2)/2-0.018,0),V(0.642,0.073,0.026),0xfaf9ef)
-            band.eulerAngles.z=CGFloat(atan2(h2-h,0.64))
-            net.rod(V(x,0.023,0),V(x+0.64,0.023,0),0.018,navy)
+        let cloth=net.add(Model("Net").geometry(Finish.gear))
+        cloth.renderingOrder=4
+        scene.rootNode.add(Model("Posts").geometry(Finish.gear))
+    }
+    // MARK: Stadium
+    // Each stand is a lower bowl, a glazed club level, an upper deck and a
+    // cantilevered roof. Rows share one builder so corners meet the sides.
+    private let pitch:Float=0.57
+    private var seed:UInt32=713
+    private func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
+    private func seating(_ chunks:[Node],_ width:Float,_ y:Float,_ z:Float,_ far:Bool,_ aisles:[Float]) {
+        let count=Int(width/pitch)
+        for k in 0..<count {
+            let x=(Float(k)-Float(count-1)/2)*pitch
+            if aisles.contains(where:{abs(x-$0)<0.62}) {continue}
+            let chunk=chunks[min(chunks.count-1,k*chunks.count/count)]
+            let seat=chunk.add(grounds.model("Seat"),V(x,y,z));seat.eulerAngles.y = .pi
+            if random(100)<(far ? 9:6) {continue}
+            grounds.fan(chunk,random(16),V(x,y+0.012,z+0.02),Float.pi+Float(random(13)-6)*0.05,0.95+Float(random(12))*0.0085,far)
         }
-        net.box(V(0,0.46,0),V(0.055,0.92,0.052),0xfaf9ef)
-        for x:Float in [-6.4,6.4] {
-            net.rod(V(x,0,0),V(x,1.13,0),0.075,navy)
-            net.rod(V(x,1.11,0),V(x,1.15,0),0.079,teal)
-            net.box(V(x,0.06,0),V(0.27,0.12,0.29),navy,0.03)
-            net.box(V(x,0.73,0.043),V(0.22,0.46,0.12),navy,0.025)
-            for j in 0...2 {net.rod(V(x-0.075+Float(j)*0.05,0.68,0.11),V(x-0.025+Float(j)*0.05,0.79,0.11),0.013,0xc7ff59)}
+    }
+    private func flush(_ chunks:[Node],_ stand:Node) {
+        for a in chunks where !a.childNodes.isEmpty {
+            let f=a.flattenedClone();f.castsShadow=false;stand.addChildNode(f);crowd.append(f)
+            a.childNodes.forEach{$0.removeFromParentNode()}
         }
+    }
+    // Concrete tread with a pale nosing so rows stay readable at a distance.
+    private func tread(_ n:Node,_ width:Float,_ y:Float,_ z:Float,_ depth:Float,_ rise:Float) {
+        n.slab(V(0,y-rise/2-0.02,z),V(width,rise+0.05,depth),Finish.concrete)
+        n.box(V(0,y-0.012,z+depth/2-0.035),V(width,0.03,0.075),0xc9c6b8)
+    }
+    private func railing(_ n:Node,_ a:V,_ b:V,_ height:Float,_ posts:Int,_ glass:Bool=false) {
+        for h in glass ? [height]:[height,height*0.55] {n.rod(a+up*h,b+up*h,0.021,0xb9bec2,8)}
+        for i in 0...posts {let p=mix(a,b,Float(i)/Float(posts));n.rod(p,p+up*height,0.017,0xb9bec2,6)}
+        if glass {
+            let pane=n.box((a+b)/2+up*(height*0.5),V(simd_length(b-a),height*0.86,0.012),0)
+            pane.geometry!.firstMaterial=Finish.pane;pane.simdOrientation=simd_quatf(from:right,to:direction(b-a))
+        }
+    }
+    private func stairs(_ n:Node,_ x:Float,_ y:Float,_ z:Float,_ depth:Float,_ rise:Float) {
+        for k in 0...1 {
+            let step=V(x,y-0.09-Float(k)*rise/2,z+Float(k)*depth/2)
+            n.slab(step,V(1.14,0.20,depth/2),Finish.concrete)
+            n.box(step+V(0,0.102,depth/4-0.03),V(1.1,0.012,0.05),0xe8c65a)
+        }
+    }
+    // Glazed hospitality level with mullions, a lit interior and a planted edge.
+    private func club(_ n:Node,_ width:Float,_ depth:Float) {
+        n.slab(V(0,7.12,depth+0.35),V(width,0.34,2.1),Finish.concrete)
+        n.box(V(0,7.12,depth+1.42),V(width,0.42,0.06),0x133d2e)
+        n.box(V(0,7.345,depth+1.42),V(width,0.035,0.10),0xb99545)
+        n.box(V(0,8.3,depth-1.7),V(width,2.2,0.1),0x6b5a45)
+        let span=max(2,Int(width/1.9)),size=width/Float(span)
+        for j in 0...span {
+            let x=Float(j)*size-width/2
+            n.box(V(x,8.33,depth),V(0.07,2.12,0.13),0x20302a)
+            if j<span {
+                let p=n.box(V(x+size/2,8.33,depth),V(size-0.05,2.08,0.03),0);p.geometry!.firstMaterial=Finish.pane
+                if j%2==0 {let l=n.box(V(x+size/2,9.22,depth-0.8),V(size*0.6,0.035,0.4),0);l.geometry!.firstMaterial=Finish.lamp}
+                // Guests, tables and curtains read as soft shapes behind the glass.
+                n.box(V(x+size*0.3,7.75,depth-1.0),V(0.5,0.9,0.4),[0x3a4650,0xb8a98e,0x58433a,0x2c4a3e][random(4)],0.12)
+                n.box(V(x+size*0.72,7.86,depth-0.8),V(0.42,1.15,0.32),[0xd8d2c4,0x28344a,0x7c2f3b,0x8d9aa4][random(4)],0.13)
+            }
+        }
+        railing(n,V(-width/2,7.29,depth+1.36),V(width/2,7.29,depth+1.36),0.98,max(3,Int(width/2.4)),true)
+    }
+    // Steel cantilevers carry a translucent canopy over the upper deck.
+    private func roof(_ n:Node,_ width:Float,_ front:Float,_ back:Float) {
+        let frames=max(2,Int(width/6.5))
+        let tip=V(0,15.35,front),rear=V(0,16.6,back)
+        for i in 0...frames {
+            let x=V((Float(i)/Float(frames)-0.5)*(width-0.4),0,0)
+            n.rod(x+tip,x+rear,0.10,0xe9ebe8,10)
+            n.rod(x+tip+up*0.1,x+mix(tip,rear,0.62)+up*1.15,0.055,0xe9ebe8,8)
+            n.rod(x+mix(tip,rear,0.62)+up*1.15,x+rear,0.055,0xe9ebe8,8)
+            for t:Float in [0.32,0.62,0.86] {
+                let base=mix(tip,rear,t)
+                n.rod(x+base,x+base+up*(t<0.62 ? 1.25*t/0.62:1.15*(1-t)/0.38),0.032,0xe9ebe8,6)
+            }
+            n.rod(x+V(0,8.9,back+0.4),x+rear,0.17,0xdfe2de,12)
+        }
+        let canopy=n.box((tip+rear)/2+up*0.16,V(width,0.05,simd_length(rear-tip)+0.5),0)
+        canopy.geometry!.firstMaterial=Finish.canopy
+        canopy.simdOrientation=simd_quatf(from:front_,to:direction(tip-rear))
+        n.box(tip+up*0.10,V(width,0.40,0.12),0xf0f0ea)
+        n.box(tip-up*0.12,V(width,0.05,0.16),0xb99545)
+        n.slab(V(0,12.7,back),V(width,8.2,0.3),Finish.concrete)
+        for i in 0..<max(1,frames-1) {
+            let x=(Float(i)+1)/Float(frames)*width-width/2
+            grounds.prop(n,"Lights",V(x,14.95,front+0.1),.pi)
+            if i%2==0 {grounds.prop(n,"Speaker",V(x+1.9,14.7,front+0.7),.pi,.zero,0.9)}
+        }
+    }
+    private let front_=V(0,0,1)
+    // Lower rows start just behind the canvas. Upper rows sit above the club.
+    private func bowl(_ stand:Node,_ n:Node,_ chunks:[Node],_ lower:(Int)->Float,_ upper:(Int)->Float,_ squash:Float=1,_ aisle:(Float)->[Float]) {
+        for j in 0..<11 {
+            if j==3 || j==6 {flush(chunks,stand)}
+            let y=2.42+Float(j)*0.425,z = -(1+Float(j)*0.81)*squash,width=lower(j),aisles=aisle(width)
+            tread(n,width,y,z,0.81*squash,0.425)
+            for x in aisles {
+                stairs(n,x,y,z,0.81,0.425)
+                if j%2==0 {n.rod(V(x,y,z),V(x,y+0.9,z),0.022,0xb9bec2,6)}
+                if j<10 {n.rod(V(x,y+0.9,z),V(x,y+1.325,z-0.81),0.024,0xb9bec2,8)}
+            }
+            // The cross aisle carries an illuminated ribbon.
+            if j==6 {
+                n.slab(V(0,y+0.42,z-0.36),V(width,0.86,0.09),Finish.concrete)
+                let sign=stand.plane(V(0,y+0.44,z-0.305),width,0.62,Finish.ribbon(width))
+                sign.castsShadow=false
+                railing(n,V(-width/2,y+0.85,z-0.36),V(width/2,y+0.85,z-0.36),0.42,max(2,Int(width/2)))
+                continue
+            }
+            seating(chunks,width,y,z,j>3,aisles)
+        }
+        flush(chunks,stand)
+        for j in 0..<7 {
+            let y=10.05+Float(j)*0.47,z = -(9.5+Float(j)*0.80)*squash,width=upper(j),aisles=aisle(width)
+            tread(n,width,y,z,0.80*squash,0.47)
+            for x in aisles {stairs(n,x,y,z,0.80,0.47)}
+            if j==0 {
+                n.box(V(0,9.78,-9.02*squash),V(width,0.62,0.12),0x133d2e)
+                n.box(V(0,10.10,-9.02*squash),V(width,0.035,0.16),0xb99545)
+                railing(n,V(-width/2,10.1,-9.02*squash),V(width/2,10.1,-9.02*squash),0.82,max(3,Int(width/2)),true)
+            }
+            seating(chunks,width,y,z,true,aisles)
+        }
+        flush(chunks,stand)
     }
     func stands(_ p:V,_ angle:Float,_ width:Float) {
         let stand=scene.rootNode.add(nil,p);stand.eulerAngles.y=CGFloat(angle)
         let n=Node()
+        seed=p.x<0 ? 713:p.x>0 ? 1537:2131
         if angle==0 {pavilion.install(stand)}
-        // Break up the dark fascia with alternating deep and pale blooms.
-        let garden=Node()
-        for side:Float in [-1,1] {
-            let x=width*side*0.386
-            let length=width*0.145
-            garden.box(V(x,2.77,-0.14),V(length,0.24,0.34),0x1e4232)
-            for i in 0..<Int(length*17) {
-                let t=Float(i)
-                let pos=V(x-length/2+t/17,2.91+0.046*sin(t*2.4),-0.15+0.092*cos(t*1.62))
-                garden.oval(pos,V(0.106,0.098,0.104),0x456634,6)
-                let flower=[0x976abd,0x7752a0,0xfff6ef,0xcbabd7,0x64348e][i%5]
-                garden.oval(pos+V(0,0.049,0.051),V(0.071,0.073,0.072),flower,7)
-            }
-        }
-        let planter=garden.flattenedClone();planter.castsShadow=false;stand.addChildNode(planter)
         n.box(V(0,1.33,-0.15),V(width,2.66,0.28),navy)
-        stand.plane(V(0,1.33,0.01),width,2.66,map("banner.png",true))
-        n.box(V(0,2.66,-0.11),V(width,0.055,0.28),teal)
-        // Use local seating blocks so SceneKit can cull sections behind
-        // the camera without submitting the entire side stand to Metal.
-        let rows=(0..<7).map{_ in Node()}
-        var seed:UInt32=p.x<0 ? 713:p.x>0 ? 1537:2131
-        func random(_ max:Int)->Int {seed=seed &* 1664525 &+ 1013904223;return Int(seed>>8)%max}
-        func batch() {
-            for a in rows {
-                let f=a.flattenedClone();f.castsShadow=false;stand.addChildNode(f);crowd.append(f)
-                a.childNodes.forEach{$0.removeFromParentNode()}
+        stand.plane(V(0,1.33,0.01),width,2.66,Finish.canvas)
+        n.box(V(0,2.675,-0.11),V(width+0.1,0.05,0.34),0x1c5540,0.012)
+        n.box(V(0,0.05,0.02),V(width,0.10,0.05),0x0d2b22)
+        // Planters soften the lip of the front row.
+        for side:Float in [-1,1] {
+            let length=width*0.145,count=max(2,Int(length/1.25))
+            for i in 0..<count {
+                let x=width*side*0.386+(Float(i)-Float(count-1)/2)*1.24
+                let f=stand.add(grounds.model("Flowers"),V(x,2.52,-0.42));f.simdScale=V(0.94,0.72,0.62);f.castsShadow=false
             }
         }
-        for j in 0..<11 {
-            if j==2 || j==6 {batch()}
-            let y=2.42+Float(j)*0.425,z = -1-Float(j)*0.81
-            n.box(V(0,y-0.32,z),V(width,0.59,0.89),0x203e34)
-            for side:Float in [-1,1] {
-                let x=side*width*0.27
-                for k in 0...1 {
-                    let step=V(x,y-0.09-Float(k)*0.2125,z+Float(k)*0.405)
-                    n.box(step,V(1.12,0.21,0.41),0x586459)
-                    n.box(step+V(0,0.1,0.195),V(1.1,0.035,0.04),0xc8c5a7)
-                }
-                if j%2==0 {n.rod(V(x,y,z),V(x,y+0.87,z),0.032,0x89928b)}
-                if j<10 {n.rod(V(x,y+0.87,z),V(x,y+1.295,z-0.81),0.038,0x89928b)}
-            }
-            if j==6 {
-                for side:Float in [-1,1] {
-                    n.box(V(side*width*0.394,y+0.72,z+0.75),V(width*0.212-0.42,0.86,0.08),navy)
-                }
-                n.box(V(0,y+0.72,z+0.75),V(width*0.54-1.16,0.86,0.08),navy);continue
-            }
-            for k in 0..<Int(width/0.57) {
-                let x=Float(k)*0.57-width/2+0.26
-                if abs(abs(x)-width*0.27)<0.61 {
-
-                    continue
-                }
-                let a=rows[min(rows.count-1,(k+random(3))/(Int(width/0.57)/rows.count+1))]
-                let b=V(x,y,z)
-                a.box(b+V(0,0.443,-0.16),V(0.484,0.69,0.083),0x214335)
-                if random(10)==0 {continue}
-                grounds.person(a,10+random(12),b,Float.pi+Float(random(12)-6)*0.064,0.79+Float(random(15))*0.011)
-            }
-            if j==0 || j==7 {
-                let h=y+0.74
-                for x:Float in [-0.46,-0.24,0,0.24,0.46] {
-                    let left=width*(x-0.058),rightEdge=width*(x+0.058)
-                    n.rod(V(left,h,z+0.52),V(rightEdge,h,z+0.52),0.018,0x89928b)
-                    for i in [left,rightEdge] {n.rod(V(i,h-0.75,z+0.52),V(i,h,z+0.52),0.018,0x89928b)}
-                }
-            }
-        }
-        batch()
-        gallery(n,width,-9.32)
-        n.box(V(0,9,-12.7),V(width,1.9,0.48),navy)
-        for k in -2...2 {
-            let x=Float(k)*width/5
-            n.box(V(x,10,-12.5),V(3.25,0.84,0.28),0x293c4a)
-            for j in -4...4 {for y:Float in [9.84,10.2] {
-                let m=mat(0xecfcff);m.lightingModel = .constant
-                n.box(V(x+Float(j)*0.34,y,-12.33),V(0.286,0.24,0.11),0xecfcff)
-            }}
-        }
+        railing(n,V(-width/2,2.70,-0.62),V(width/2,2.70,-0.62),0.72,Int(width/1.6),true)
+        let chunks=(0..<7).map{_ in Node()}
+        bowl(stand,n,chunks,{_ in width},{_ in width},1,{w in [-w*0.27,w*0.27]})
+        club(n,width,-9.32)
+        roof(n,width,-7.9,-16.0)
+        stand.addChildNode(n.flattenedClone())
+    }
+    // Rows widen with depth to close the gap between two stands.
+    private func corner(_ s:Float) {
+        let stand=scene.rootNode.add(nil,V(11.9*s,0,-19.6))
+        stand.eulerAngles.y=CGFloat(-s*Float.pi/4)
+        seed=s<0 ? 4099:5881
+        let n=Node(),chunks=(0..<3).map{_ in Node()}
+        // A row at depth d in the neighbouring stands meets this one on a chord.
+        let squash=Float(0.5).squareRoot()
+        func spread(_ depth:Float)->Float {max(0.5,depth/squash)}
+        bowl(stand,n,chunks,{j in spread(1+Float(j)*0.81)},{j in spread(9.5+Float(j)*0.80)},squash,{w in w>5 ? [0]:[]})
+        n.box(V(0,1.33,-0.15),V(0.5,2.66,0.4),navy)
+        club(n,spread(9.32),-9.32*squash)
+        roof(n,spread(16),-7.9*squash,-16*squash)
         stand.addChildNode(n.flattenedClone())
     }
     func draw(_ g:Match,_ delta:Float,_ r:Racket?=nil,_ phase:Float=0) {
-        pavilion.update(g)
+        pavilion.update(g);grounds.update(g)
         blur.isHidden=true
         ball.isHidden=false;shadow.isHidden=false
         if let r=r,r.mirror {
@@ -255,7 +276,9 @@ final class Venue {
                 foot.isHidden=athletes[i].root.isHidden
                 foot.opacity=CGFloat(limit(1-(location.y-0.06)*6.5))
             }
-            shadows[i].simdPosition=a.pos+up*0.007
+            // Keep the soft shadow under the hips as they shift and lunge.
+            let under=local(g.grip(V(pose[.pelvis].x,0,pose[.pelvis].z),i)*a.size,i)
+            shadows[i].simdPosition=V(a.pos.x+under.x,0.007,a.pos.z+under.z)
         }
         machine.isHidden=g.mode != .practice
         net.simdPosition.z=sin(g.netShake*56)*g.netShake*0.19
@@ -283,11 +306,11 @@ final class Venue {
         let p=g.players[0].pos
         let zoom=g.close ? Float(1):0
         let chase=g.racketMode && g.close
-        let target=chase ? V(p.x*0.76,2.98,p.z+5.85):V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
+        let target=chase ? V(p.x*0.76,2.98,p.z+5.85):V(p.x*(0.44+zoom*0.42),7.6-zoom*3.6,30.8+max(0,p.z-12.25)-zoom*11.9+min(0,p.z-12.4)*(0.3+zoom*0.58))
         follow=follow == .zero ? target:mix(follow,target,delta>0.5 ? 1:1-exp(-(chase ? 3.65:4.5)*delta))
         camera.simdPosition=follow
-        camera.eulerAngles=SCNVector3(chase ? -0.204:-0.282+zoom*0.008,follow.x*(chase ? 0.032:0.017),0)
-        camera.camera!.fieldOfView=CGFloat(20.7+zoom*24)
+        camera.eulerAngles=SCNVector3(chase ? -0.204:-0.238-zoom*0.030,follow.x*(chase ? 0.032:0.017),0)
+        camera.camera!.fieldOfView=CGFloat(25.2+zoom*18.6)
         ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
         if !blur.isHidden {
             let r=radius*ball.simdScale.x*0.79

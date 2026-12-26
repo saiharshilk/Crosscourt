@@ -208,3 +208,134 @@ func checkRacket(_ g:Match) {
     print("Mirror pose, fixed feet, gentle flicks and shoulder rotation checks passed")
     print("Motion simulation passed. Calibration, movement, left and right serves, phone and pose loss, deliberate resume and forehand return.")
 }
+
+// Swing a captured stroke in front of a simulated camera and phone during a
+// point. The phone sends what Safari would. The camera is noisy and 80 ms late.
+struct SwingRig {
+    var left=false, zFirst=false, inward=false
+    let grip=Q(simd_float3x3(columns:(up,right,-front)))
+    let room=Q(angle:.pi/2,axis:right)*Q(angle:0.7,axis:up)
+    private var seed:UInt64=88172645463325252
+    init(left:Bool,zFirst:Bool,inward:Bool) {self.left=left;self.zFirst=zFirst;self.inward=inward}
+    mutating func noise(_ scale:Float)->Float {
+        seed^=seed<<13;seed^=seed>>7;seed^=seed<<17
+        return (Float(seed%20001)/10000-1)*scale
+    }
+    // Turn of the racket from a shaft to the right with its face to the Mac.
+    func turn(_ shaft:V,_ face:V)->Q {
+        let rest=simd_float3x3(columns:(right,-front,simd_cross(right,-front)))
+        return Q(simd_float3x3(columns:(shaft,face,simd_cross(shaft,face)))*rest.transpose)
+    }
+    func racket(_ p:Pose)->(V,V) {
+        let shaft=direction(p[.racketTip]-p[.RHand]),face=front+p.faceOffset
+        return (shaft,-direction(face-shaft*simd_dot(face,shaft)))
+    }
+    // The drawn face may swap sides between frames. A phone cannot, so follow
+    // one side outwards from contact.
+    func path(_ m:Motion,_ clip:Int)->[Q] {
+        var out=[Q](repeating:Q(ix:0,iy:0,iz:0,r:1),count:229)
+        for way in [1,-1] {
+            var last=racket(m.sample(clip,0)).1
+            if (last.z>0) != inward {last = -last}
+            for i in stride(from:0,through:way>0 ? 96:132,by:1) {
+                var (shaft,face)=racket(m.sample(clip,Float(way*i)/240))
+                if simd_dot(face,last)<0 {face = -face}
+                last=face;out[132+way*i]=turn(shaft,face)
+            }
+        }
+        return out
+    }
+    func angles(_ q:Q)->[Float] {
+        let x=q.act(right),y=q.act(up),z=q.act(front)
+        var a=atan2(-y.x,y.y),b=asin(limit(y.z,-1,1)),g=atan2(-x.z,z.z)
+        if abs(g)>Float.pi/2 {g-=g>0 ? .pi:-Float.pi;a+=Float.pi;b=Float.pi-b}
+        func degrees(_ v:Float)->Float {atan2(sin(v),cos(v))*57.29578}
+        let turn=degrees(a)
+        return [turn<0 ? turn+360:turn,degrees(b),degrees(g)]
+    }
+}
+func checkSwings(_ g:Match) {
+    // Clip, wing, and the shots a coach would accept for it.
+    let strokes:[(Int,Bool,Set<Stroke>)]=[(2,true,[.top,.drive]),(3,false,[.top,.drive]),(4,false,[.top,.drive]),(5,false,[.slice])]
+    var played=0,scored=[Float]()
+    for (left,zFirst,inward) in [(false,false,false),(true,false,false),(false,true,false),(false,false,true)] {
+        var rig=SwingRig(left:left,zFirst:zFirst,inward:inward)
+        g.reset(.practice);g.leftGrip=left
+        let r=Racket(g);r.paired=true;g.racketMode=true;g.close=true;g.autoFeet=true;g.setup();r.pause()
+        var now=100.0,seq=0,frame=0,last:Q?,line=[(Double,CourtPose)]()
+        var rest=g.m.sample(1,-0.45)
+        rest[.RElbow]=rest[.RShoulder]+V(0.18,-0.24,-0.12);rest[.RHand]=rest[.RElbow]+V(0.12,-0.06,-0.26)
+        func tick(_ pose:Pose,_ turn:Q) {
+            now+=1/60;seq+=1;frame+=1;r.simulationClock=now
+            let t=left ? Q(ix:turn.imag.x,iy:-turn.imag.y,iz:-turn.imag.z,r:turn.real):turn
+            let q=(rig.room*t*rig.grip).normalized
+            var w=V.zero
+            if let before=last {
+                var d=(before.inverse*q).normalized
+                if d.real<0 {d=Q(vector:-d.vector)}
+                let sine=simd_length(d.imag)
+                if sine>0.00001 {w=d.imag/sine*(2*atan2(sine,d.real)*60*57.29578)}
+            }
+            last=q
+            w=V(limit(w.x,-2000,2000)+rig.noise(1),limit(w.y,-2000,2000)+rig.noise(1),limit(w.z,-2000,2000)+rig.noise(1))
+            let down=q.inverse.act(-front)*9.81
+            r.input(Packet(id:"test",seq:seq,time:now*1000,rate:zFirst ? [w.z,w.x,w.y]:[w.x,w.y,w.z],gravity:[down.x,down.y,down.z],acceleration:[0,0,0],tap:0,angles:rig.angles(q)),now)
+            if frame%3==0 {
+                func point(_ j:Joint)->CourtPose.Point {
+                    let v=pose[j],depth=2.3+v.z
+                    return .init(0.5+(left ? -v.x:v.x)/depth*0.87+rig.noise(0.005),0.52-(v.y-1.25)/depth*1.16+rig.noise(0.005))
+                }
+                let near:Joint=left ? .RShoulder:.LShoulder,far:Joint=left ? .LShoulder:.RShoulder
+                let a=point(near),b=point(far),profile=b.x-a.x<0.11
+                let middle=(a+b)/2,half=r.neutral.map{$0.width/2} ?? 0.08
+                let hand=point(.RHand),elbow=point(.RElbow)
+                line.append((now+0.04,CourtPose(left:profile ? middle-CourtPose.Point(half,0):a,right:profile ? middle+CourtPose.Point(half,0):b,
+                    lw:left ? hand:nil,rw:left ? nil:hand,le:left ? elbow:nil,re:left ? nil:elbow,hips:point(.pelvis),nose:nil,profile:profile)))
+            }
+            while let (stamp,body)=line.first,stamp+0.04<=now {
+                line.removeFirst();r.pose=body;r.poseAt=stamp;r.previewAt=stamp
+                r.window.observe(body,left,r.neutral?.width ?? body.width,stamp)
+            }
+            r.update(true)
+            for _ in 0..<4 {g.step()}
+        }
+        let still=Q(ix:0,iy:0,iz:0,r:1)
+        func swing(_ path:[Q],_ clip:Int,_ t:Float,_ size:Float) {
+            let u=limit(t,-0.55,0.40),k=ease((t+0.75)/0.22)*(1-ease((t-0.38)/0.35))
+            var arm=g.m.sample(clip,0);arm.blend(g.m.sample(clip,u),size)
+            var pose=rest;pose.blend(arm,k)
+            tick(pose,simd_slerp(still,simd_slerp(path[132],path[132+Int((u*240).rounded())],size),k))
+        }
+        for _ in 0..<130 {tick(rest,still)}
+        precondition(r.stage==1)
+        for clip in [2,3,6] {
+            let path=rig.path(g.m,clip)
+            for i in 0..<90 {swing(path,clip,Float(i)/60-0.75,0.7)}
+            for _ in 0..<45 {tick(rest,still)}
+        }
+        precondition(r.stage==4)
+        for (clip,fore,shots) in strokes where !inward || !fore {
+            let path=rig.path(g.m,clip)
+            for size:Float in [0.75,1] {
+                g.reset(.practice);g.drill=fore ? 0:1
+                g.feedX=(fore == left) ? -1.6:1.6;g.feedZ=8.9
+                r.pause();r.coolUntil=0
+                for _ in 0..<30 {tick(rest,still)}
+                r.started=true;r.playing=true;g.paused=false;g.start()
+                var t:Float?,shot:Stroke?,error:Float?
+                for _ in 0..<420 where g.state == .live && g.rally<2 {
+                    if t==nil && g.receiver==0 && g.plan != nil && g.remaining<0.75 {t = -0.75}
+                    if let u=t {swing(path,clip,u,size);t=u+1/60} else {tick(rest,still)}
+                    if g.receiver==0 {shot=g.queued ?? shot;error=g.release ?? error}
+                }
+                precondition(g.rally==2 && shot.map{shots.contains($0)} == true)
+                played+=1;scored.append(abs(error ?? 1))
+            }
+        }
+        g.leftGrip=false
+    }
+    scored.sort()
+    // A swing that meets the ball must not be scored from its take-back.
+    precondition(scored.last!<0.15 && scored[scored.count/2]<0.09)
+    print("Phone swings passed",played,"captured strokes on both hands and gyro orders. Median timing error",Int(scored[scored.count/2]*1000),"ms, worst",Int(scored.last!*1000))
+}

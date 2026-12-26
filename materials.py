@@ -30,6 +30,8 @@ im=Image.new('RGBA',(256,256),'#061627')
 im.putalpha(Image.fromarray(np.uint8(200*np.maximum(0,1-y*y-x*x)**2)))
 save(im,'shadow')
 import runpy
+runpy.run_path("Art/signs.py")
 runpy.run_path("Art/grass.py")
 runpy.run_path("Art/light.py")
+runpy.run_path("Art/sky.py",run_name="__main__")
 runpy.run_path("Art/sound.py")
