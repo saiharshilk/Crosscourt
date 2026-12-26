@@ -104,7 +104,8 @@ struct Pose {
             shift+=(ready+V(sign*0.08,-0.08,-0.13)-hand)*(0.52*block)
             targetAxis=V(sign*0.56,0.77,-0.30)
             amount=0.59*set+0.36*block
-            support(self[.LShoulder]-side*0.18+forward*0.31-up*0.23,
+            let brace:V=forward*0.31-up*0.23-side*0.18
+            support(self[.LShoulder]+brace,
                     0.62*pulse(-0.29,0.045,0.39))
         case .slice:
             let load=pulse(-0.59,-0.22,0)
@@ -112,14 +113,17 @@ struct Pose {
             shift=V(0,0.11,-0.025)*load+V(sign*0.04,-0.09,-0.085)*cut
             targetAxis=V(sign*0.72,t<0 ? 0.65:0.12,-0.5)
             amount=0.48*load+0.32*cut
-            support(self[.LShoulder]-side*0.50-forward*0.16-up*0.19,
+            let spread:V=side*0.50+forward*0.16+up*0.19
+            support(self[.LShoulder]-spread,
                     0.74*pulse(-0.115,0.19,0.61))
         case .smash:
             // Track the lob with the free arm instead of tossing a ball.
             support(self[.LShoulder]+up*0.53+forward*0.28,
                     0.91*pulse(-0.78,-0.30,-0.035))
             let set=pulse(-0.72,-0.43,-0.16)
-            shift=(self[.RShoulder]+side*0.32+up*0.15-forward*0.11-hand)*(set*0.61)
+            let cock:V=side*0.32+up*0.15-forward*0.11
+            let above:V=self[.RShoulder]+cock-hand
+            shift=above*(set*0.61)
             targetAxis=up-forward*0.42
             amount=set*0.48
         case .none:return
@@ -188,9 +192,11 @@ struct Pose {
         case 3:
             let drive=window(-0.5,-0.23,0.26,0.58)
             let lift=ease((t+0.015)/0.21)
-            self[.RElbow]=guide(s,e,h,side*0.09+forward*0.11+up*(0.17*lift-0.06),drive*0.58)
-            self[.LElbow]=guide(self[.LShoulder],self[.LElbow],self[.LHand],
-                                -side*0.12+forward*0.08-up*0.085,drive*0.55)
+            let rise:Float=0.17*lift-0.06
+            let lead:V=side*0.09+forward*0.11+up*rise
+            let rest:V=forward*0.08-side*0.12-up*0.085
+            self[.RElbow]=guide(s,e,h,lead,drive*0.58)
+            self[.LElbow]=guide(self[.LShoulder],self[.LElbow],self[.LHand],rest,drive*0.55)
         case 4:
             let drive=window(-0.32,-0.05,0.27,0.54)
             self[.RElbow]=mix(e,mix(s,h,0.485)-up*0.026,drive*0.79)
