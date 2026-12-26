@@ -297,12 +297,12 @@ def paint_shoe(name,s,shoe,size=1024):
  # One sweeping side blade, rising from the midfoot into the eyestay.
  blade=(y-.040)-(l-.105)*.62;k=(1-step(-aa,aa,np.abs(blade)-(.013-.05*np.abs(l-.135))))*(np.abs(x)>.018);mix(main,k,.9);mix(accent,line(np.abs(blade)-(.0155-.05*np.abs(l-.135)),.0009)*(np.abs(x)>.018)*(np.abs(l-.135)<.09),.4)
  throat=np.maximum(np.abs(x)-.0175,np.maximum(.095-l,l-(L-.083)));top=ny>.25
- mix(white*.90,(1-step(-aa,aa,throat))*top,-.5);mix(main,line(throat-.004,.0022)*top,1.)
+ mix(main*.92,(1-step(-aa,aa,throat))*top,-.8);mix(white*.86,line(throat-.0055,.0034)*top,1.2);mix(accent,line(throat-.0095,.0006)*top,.3)
  for k in range(6):
-  c=l-(.108+k*.0145);bar=np.maximum(np.abs(c-np.abs(x)*.12)-.0032,np.abs(x)-.0225);mix(rgb(0xfbfbf8),(1-step(-aa,aa,bar))*top,2.4)
+  c=l-(.108+k*.0145)
   for q in (-1,1):mix(rgb(0x2b2f30),(1-step(-aa,aa,np.hypot(c-.003,np.abs(x)*1.-.0225)-.0018))*top,-1.)
- mix(rgb(0xf5f4ef),1-step(-aa,aa,y-(.0245+.006*step(.12,.02,l))),1.2)      # midsole
- mix(white*.68,line(y-(.0245+.006*step(.12,.02,l)),.0010),-1.4);mix(accent,line(y-.0165,.0011),.2)
+ mix(rgb(0xf5f4ef),1-step(-aa,aa,y-(.0285+.008*step(.13,.02,l))),1.2)      # midsole
+ mix(white*.68,line(y-(.0285+.008*step(.13,.02,l)),.0010),-1.4);mix(main,line(y-.0185,.0016)*step(.20,.10,l),.3);mix(white*.80,line(y-.0125,.0007),-.8)
  mix(main*.55,1-step(-aa,aa,y-.0075),.4)
  tread=np.abs(np.sin((l+np.abs(x)*.8)*420));mix(main*.8,(ny<-.6)*step(.3,.6,tread)*1.,1.5)
  mix(rgb(0x1d2322),((n_in:=A[...,3]*np.sign(x))<-.25)*(y>.045)*1.,0)       # lining
@@ -362,6 +362,24 @@ def person(name,s):
  for i in range(len(shoes.w)):
   w=bone('Foot.'+('R' if shoes.v[i,0]>0 else 'L'));k=np.clip((shoes.v[i,1]-.085)/.03,0,.5);shoes.w[i]=w*(1-k)+shoes.w[i]*k
  right_shoe=shoes.copy().keep(lambda p,f:p[0]>0);paint_shoe(name,s,right_shoe);shoes=smooth(shoes)
+ # Flare the midsole past the upper, then thread laces over the finished surface.
+ laces=None;nn=shoes.normals()
+ for q in (-1,1):
+  own=np.nonzero(shoes.v[:,0]*q>0)[0];p=shoes.v[own];flare=(1-step(.024,.034,p[:,1]))*np.clip(1-np.abs(nn[own,1])*1.4,0,1);shoes.v[own]+=nn[own]*[1,0,1]*(flare*.0042)[:,None]
+  p=shoes.v[own];heel_=p[:,2].max();mx=(p[:,0].min()+p[:,0].max())/2;up=own[nn[own,1]>.12];t=shoes.v[up];foot_=bone('Foot.'+('R' if q>0 else 'L'))
+  def top_at(x,l):
+   d=np.hypot(t[:,0]-mx-x,t[:,2]-heel_+l);i=np.argsort(d)[:6];w=1/(d[i]+.002);return (t[i,1]*w).sum()/w.sum()
+  def lace(points,r=.0021):
+   nonlocal laces
+   c=np.array([[mx+x,top_at(x,l)+h,heel_-l] for x,l,h in points]);T=np.gradient(c,axis=0);rows=[]
+   for a,b in zip(c,T):
+    b=unit(b);u=unit(np.cross(b,[0,1,0]));w=np.cross(u,b);rows.append([a+u*r*1.5*cos(k*pi/4)+w*r*.8*sin(k*pi/4) for k in range(8)])
+   m=rings(rows,foot_,(1,3),rgb(0xfbfbf7)**2.2);laces=m if laces is None else laces.add(m)
+  for k in range(6):
+   l=.106+k*.0140
+   for z in (-1,1):lace([(z*x,l+.0125*(x+.021)/.042*(1 if k<5 else 0),.0022+.0012*(1-abs(x)/.021)+(.0012 if z>0 else 0)*(1-abs(x)/.021)) for x in np.linspace(-.021,.021,9)])
+  for z in (-1,1):
+   lace([(z*(.002+.021*sin(k)),.101-.004*(1-cos(k*2))-.006*k/3,.0055+.004*sin(k)) for k in np.linspace(0,pi,12)],.0019);lace([(z*(.002+.030*k),.100-.012*k*k,.004-.002*k) for k in np.linspace(0,1,7)],.0018)
  # Face cards and eyes are packed into one atlas.
  eyes=b.part('eyes_high-poly');eyes.uv=eyes.uv*.5+[0,.5]
  brow=b.part('eyebrows_'+s['brow']);brow.uv=brow.uv*.5+[.5,.5];n=brow.normals();brow.v[:,2]-=.0008
@@ -384,6 +402,7 @@ def person(name,s):
   foot=j['foot.'+q];axis=unit(j['lowerleg01.'+q]*[1,1,1]-foot);t=[-.012,-.002,.008,.020,.036,.054,.072,.090,.108,.126,.140,.146,.152,.158,.164,.172,.178,.180]
   g=[[.0004,.0008,.0016,.0026][k] if k<4 else .0040+.0009*sin(k*2.1) for k in range(len(t)-3)]+[.0052,.0045,.0005];sw=rgb(0xf4f3ee)**2.2;cols=[sw]*len(t);cols[11]=cols[12]=ce if name=='Rowan' else cb;cols[14]=lin(s['second'])
   rows,_=support(v[:BODY],foot,axis,t,g,40,.013,far=.088);p=np.array(rows).reshape(-1,3);w=nearest_weights(p,v[:BODY],WEIGHTS[:BODY]);band.add(smooth(rings(rows,w,(9,3.4),cols)))
+ band.add(laces)
  groups=dict(Skin=skin,Kit=cloth,Shoe=shoes,Face=face,Band=band)
  # Hair stays inside the headband and springs out above and below it.
  u=unit(np.cross(tilt,[0,0,1]));bb=np.cross(tilt,u)

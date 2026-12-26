@@ -2,7 +2,9 @@
 
 A native macOS tennis game built in Swift and SceneKit. Play singles against the computer on grass, isolate a shot in practice, or try swinging an iPhone as your racket.
 
-![Exhibition at Harbour Club in the public macOS build](docs/images/court.jpg)
+![Exhibition at Harbour Club, preview render](docs/images/court.jpg)
+
+The stills on this page are preview renders of the game scene made outside macOS. The two animated clips still show the previous player models. Run the app with `--capture <folder> --screenshots` for native captures.
 
 ## Play your first point
 
@@ -34,7 +36,9 @@ Press **1** for a match and **Space** to serve. Move with **WASD**. Tap a shot k
 
 ![Rowan preparing to serve and Vale waiting to receive](docs/images/players.jpg)
 
-Rowan (left) and Vale (right) share the grass court at Harbour Club. Both use Blender-built meshes and a 23-bone rig. Shoulder tilt moves independently of torso rotation, and the forearm shares the turn of the wrist as the racket changes direction.
+Rowan (left) and Vale (right) share the grass court at Harbour Club. Both are built in Blender from CC0 MakeHuman anatomy, photo-based skin and fitted garments. Cloth simulation drapes the kit, and the artwork, shoes and rackets are original. Each player uses about 150,000 triangles on a 23-bone rig. Shoulder tilt moves independently of torso rotation, and the forearm shares the turn of the wrist as the racket changes direction.
+
+The stands hold a lower bowl, a glazed club level and an upper deck. Spectators and officials start as full characters and are baked onto light meshes, so the crowd keeps faces and clothing without slowing the match. Press **Q** for Performance mode if the frame rate drops.
 
 ## Split step and recovery
 

@@ -1,15 +1,25 @@
 # Player art and movement
 
-Rowan and Vale use the existing MakeHuman base with custom kit, hair, hands and court shoes built in Blender. [Forehand extension](https://www.vhv.rs/viewpic/iRiimRb_roger-federer-png-transparent-png/), [balance arm and wrist wrap](https://png.klev.club/11141-bolshoj-tennis.html) and [rear foot lift and kit contrast](https://pngpix.com/tennis-png) were visual references only. No photos are packed into the models.
+Rowan and Vale start from the MakeHuman base in Art/Base. Art/human.py blends the face and body shapes, fits the CC0 garments and writes the model format. Art/atelier.py does the rest in Blender: it peels the hidden hems off the jersey, drapes the jersey and shorts with cloth simulation, fits headbands, socks and laces to the body, paints the kit in bind space and bakes ambient occlusion into vertex colour.
 
-From Source, rebuild just the athletes with
+| Script | Output |
+| --- | --- |
+| atelier.py | Rowan.mesh, Vale.mesh, skin, kit, shoe, hair and face maps |
+| gear.py | Rackets, net, posts, felt and cord maps |
+| grounds.py | Umpire chair, benches, cameras, planters, seats and lights |
+| crowd.py | Sixteen spectators with distant versions, seven officials and their atlases |
+| sky.py, grass.py | Sky, light probe, concrete, court and blade detail. These run in plain Python with NumPy and Pillow |
+
+Rebuild one player with
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P Art/atelier.py -- --players-only
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P Art/atelier.py -- Rowan
 ./build.sh
 ```
 
-The Blender file contains both skinned meshes and rest armatures. Crosscourt samples its existing 60 Hz tracks in Motion.swift and drives SceneKit bones in Human.swift. Accessories share the same draw and four-weight skinning path. The player-only build leaves spectator geometry and knit maps unchanged.
+Add `--draft` for a faster pass with smaller kit maps. Art/rebuild.sh runs every Blender script.
+
+Model files begin with `CCM2`, then the vertex, group and skin counts, one name and index count per material, the 17 rest joints for skinned models, the interleaved vertices and the indices. Model.swift reads them and Finish picks the material for each group name. The motion tracks and the 23 bones are unchanged, so timing and contact points stay the same.
 
 ## Implementation references
 
@@ -20,6 +30,8 @@ The Blender file contains both skinned meshes and rest armatures. Crosscourt sam
 Use the built executable with `--capture <existing-folder> --players` to inspect preparation, impact and recovery from a fixed angle. The captures sample poses independently. They do not measure frame pacing.
 
 ## M3 offscreen measurements
+
+These figures predate the current models and stadium. Run the Metal benchmark again before relying on them.
 
 At 2560 × 1440 in sunny conditions, the previous Fidelity build took 12.60 ms median GPU time and 16.92 ms at the 95th percentile. The updated Fidelity build measured 14.58 and 18.55 ms. Performance mode measured 9.33 and 12.59 ms. These are single runs of the Metal benchmark without the window compositor, live tracking or HUD. Press Q to switch modes and I for the in-game FPS display.
 
@@ -51,7 +63,7 @@ For a 60 fps preview, use the capture command above with --net-video instead of 
 
 ## Player posture
 
-The Blender player bake reshapes the upper torso and waistband and bridges the shirt across the lower back. Rebuild both player meshes and Players.blend with the atelier.py command from rebuild.sh followed by -- --players-only.
+The Blender player bake reshapes the upper torso and waistband and bridges the shirt across the lower back. Rebuild both player meshes and Players.blend with the atelier.py command from rebuild.sh.
 
 Run python3 Art/footwork.py from Source to refit the final two channels of footwork.json. The inputs are 11 forehand and 6 backhand windows from the Caldas recordings, aligned to peak right wrist speed. A robust radial basis regression fits hip-to-neck displacement in the rotating shoulder frame. It is a phase model for these recordings, with no inference service or live video input. Motion.swift blends the curves at load and constrains spine length after pose interpolation. The stance uses a hip hinge informed by [The Athletic Ready Position](https://faulttoleranttennis.com/the-athletic-ready-position/).
 
