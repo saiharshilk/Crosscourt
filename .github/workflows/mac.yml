@@ -1,0 +1,55 @@
+# Builds the app on a real Mac and runs every automated check it ships with.
+name: Mac checks
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: mac-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Gameplay, footwork and keyboard
+        run: ./test.sh 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+      - name: Phone tracking simulation
+        if: success() || failure()
+        run: ../Crosscourt.app/Contents/MacOS/Crosscourt --racket-test 2>&1 | tee racket.log; exit ${PIPESTATUS[0]}
+      - name: Phone page and HTTPS pairing
+        if: success() || failure()
+        run: |
+          node Tests/phone.js
+          python3 Tests/link.py
+      - name: Render the game
+        if: success() || failure()
+        run: |
+          mkdir -p captures
+          app=../Crosscourt.app/Contents/MacOS/Crosscourt
+          $app --capture captures --screenshots 2>&1 | tee render.log
+          $app --capture captures --controller-ui 2>&1 | tee -a render.log
+          $app --capture captures --weather 2>&1 | tee -a render.log
+          ls -la captures
+      - name: Metal frame time
+        if: success() || failure()
+        run: |
+          app=../Crosscourt.app/Contents/MacOS/Crosscourt
+          $app --metal-test 2>&1 | tail -3
+          $app --metal-test --fast 2>&1 | tail -3
+      - name: Keep the captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures
+          path: |
+            captures
+            *.log
+          retention-days: 7
