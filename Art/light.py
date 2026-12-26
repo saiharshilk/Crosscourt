@@ -9,20 +9,6 @@ def noise(w,h,s,t=None):
  return np.array(Image.fromarray(a).resize((w,h),Image.Resampling.BICUBIC))
 def clamp(x):return np.clip(x,0,1)
 def save(name,a):Image.fromarray(np.uint8(clamp(a)*255)).save(out/name,quality=93)
-# HDR environment in linear sRGB. Sky vault, covered terraces, floodlights, sun and reflected turf.
-h,w=256,512
-lat,az=np.ogrid[np.pi/2:-np.pi/2:h*1j,-np.pi:np.pi:w*1j]
-sky=clamp(np.sin(lat))
-sun=clamp(np.cos(az+.83)*np.cos(lat)*.85+np.sin(lat)*.526)
-t=np.zeros((h,w,4),dtype='f');t[:,:,3]=1
-for i in range(3):
- radiance=(1-sky)*[.94,1,1.21][i]+sky*[.23,.41,.78][i]
- radiance=np.where(lat<.15,[.065,.086,.08][i],radiance)
- radiance=np.where(lat<-.15,[.17,.205,.086][i],radiance)
- radiance=radiance+([1,.77,.48][i])*(sun**24*.7+sun**512*12)
- banks=(abs(lat-.18)<.015)&(np.cos(az*8)>.83)
- t[:,:,i]=radiance+banks*4
-t.astype('<f4').tofile(out/'Harbour.rgba')
 # Cosine weighted hemisphere integration of indirect light at grass level.
 # Trace against wind screens and stepped stands. A blocked sky sample gets
 # reflected wall or spectator radiance instead of open sky irradiance.
@@ -46,12 +32,6 @@ dy,dx=np.gradient(f)
 normal=np.stack([dx*.29,dy*.29,np.ones_like(f)],axis=2)
 save('Blade.png',.5+.5*normal/np.linalg.norm(normal,axis=2,keepdims=True))
 save('Dew.jpg',.77+.14*noise(w,h,45)+.08*noise(w,h,9)+.06*f)
-w,h=1024,1024
-x,y=np.meshgrid(np.arange(w),np.arange(h))
-cloth=.14*np.sin(2*x+.6*y)*np.sin(2*y)+.11*noise(w,h,1)+.57*noise(w,h,14,53)
-skin=noise(w,h,1)*.07+noise(w,h,4)*.09
-dy,dx=np.gradient(np.where(x<w/2,cloth,skin))
-save('Weave.png',np.stack([.5+dx*.42,.5+dy*.42,.99-(dx*dx+dy*dy)*.25],2))
 # Translucent wisps with a soft falloff, used for peripheral smoke.
 w=h=384
 y,x=np.ogrid[-1:1:h*1j,-1:1:w*1j]

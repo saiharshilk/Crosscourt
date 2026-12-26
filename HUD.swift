@@ -59,32 +59,43 @@ final class HUD:NSView {
         }
         text("Crosscourt",x+34,y,20,white,.heavy,0,true)
     }
+    // Broadcast score bug. Each row carries the player's kit colour.
     func board() {
         let x:CGFloat=24,y:CGFloat=22
         if g.mode == .match {
-            rect(x,y,146,52,ink,5,0.97)
-            rect(x+114,y,32,52,accent,5)
-            rect(x+114,y,6,52,accent)
-            rect(x,y+25.5,114,1,0x335246)
-            rect(x+114,y+25.5,32,1,0xc5d073)
+            let kit=[0x1f7a54,0x7a4fb5]
+            rect(x,y,228,20,0x081a15,5,0.92)
+            rect(x,y+10,228,12,0x081a15,0,0.92)
+            text("HARBOUR CLUB",x+12,y+11,9.5,0xd7c48a,.bold)
+            text("GAMES",x+153,y+11,8.5,muted,.semibold,0.5)
+            text("PTS",x+204,y+11,8.5,muted,.semibold,0.5)
             for i in 0...1 {
-                let cy=y+13+CGFloat(i)*26
-                if g.serving==i {rect(x+10,cy-3,6,6,accent,3)}
-                text(i==0 ? "YOU":"VALE",x+26,cy,13,white,.medium)
-                text(String(g.score.games[i]),x+97,cy,14,white,.bold,0.5)
-                text(g.score.display(i),x+130,cy,14,ink,.bold,0.5)
+                let top=y+22+CGFloat(i)*29,cy=top+14
+                rect(x,top,228,28,i==0 ? 0x123328:0x0f2c23,0,0.96)
+                rect(x,top,5,28,kit[i])
+                text(i==0 ? "ROWAN":"VALE",x+17,cy,14,white,.bold)
+                if g.serving==i {
+                    rect(x+100,cy-4.5,9,9,0xdff14a,4.5);rect(x+102.5,cy-3,3,2.2,0xffffff,1,0.75)
+                }
+                rect(x+132,top,42,28,0x1c4335,0,0.96)
+                text(String(g.score.games[i]),x+153,cy,15,white,.bold,0.5)
+                rect(x+180,top,48,28,accent)
+                text(g.score.display(i),x+204,cy,16,ink,.heavy,0.5)
             }
+            rect(x,y+79,228,3,0xb99545,1.5)
         } else {
-            rect(x,y,189,58,ink,6,0.97)
-            text(g.mode.rawValue,x+12,y+16,14,white,.bold)
-            text(g.mode == .practice ? g.pattern:(g.box>0 ? "Deuce court":"Ad court"),x+12,y+40,12,mint)
-            text("\(g.hits)/\(g.attempts)",x+177,y+16,13,accent,.bold,1)
-            text(g.lock ? "Fixed":"Random",x+177,y+40,11,muted,.medium,1)
+            rect(x,y,228,62,0x0f2c23,6,0.96)
+            rect(x,y+59,228,3,0xb99545,1.5)
+            rect(x,y,5,59,0x1f7a54,2)
+            text(g.mode.rawValue,x+17,y+18,15,white,.bold)
+            text(g.mode == .practice ? g.pattern:(g.box>0 ? "Deuce court":"Ad court"),x+17,y+42,12,mint)
+            text("\(g.hits)/\(g.attempts)",x+214,y+18,15,accent,.bold,1)
+            text(g.lock ? "Fixed":"Random",x+214,y+42,11,muted,.medium,1)
         }
         let label=sky+" · "+quality
         if label != previous {until=CACurrentMediaTime()+2.5;previous=label}
         if g.showFPS || CACurrentMediaTime()<until {
-            rect(w-218,y,194,g.showFPS ? 56:32,ink,6,0.95)
+            rect(w-218,y,194,g.showFPS ? 56:32,ink,6,0.92)
             text(label,w-121,y+16,13,mint,.semibold,0.5)
             if g.showFPS {text(fps>0 ? "\(fps) fps":"Measuring…",w-121,y+39,15,accent,.bold,0.5)}
         }
@@ -104,7 +115,8 @@ final class HUD:NSView {
     }
     func meter() {
         let y=h-68, x=w/2
-        rect(x-160,y-32,320,64,ink,10)
+        rect(x-160,y-32,320,64,ink,10,0.94)
+        rect(x-160,y-32,4,64,0xb99545,2)
         let progress=limit(1-g.remaining/1.08)
         let l=CGFloat(progress)*284
         let strict=g.mode.strict
@@ -121,11 +133,21 @@ final class HUD:NSView {
             }
         }
         text(cue,x+142,y-12,13,mint,.bold,1)
-        rect(x-142,y+7,284,9,0x38516a,4)
-        rect(x-142,y+7,l,9,0x91b0cb,4)
+        // The scale warms towards contact. The green zone keeps its true width.
         let width:CGFloat=g.volleyWindow ? 126:strict ? 50:63
-        rect(g.volleyWindow ? x+16:x+105-width/2,y+6,width,11,accent,3)
-        rect(x-144+l,y+2,4,19,white,2)
+        let zone=g.volleyWindow ? x+16:x+105-width/2
+        rect(x-142,y+6,284,11,0x17352b,5.5)
+        for i in 0..<24 {
+            let left=x-140+CGFloat(i)*11.7
+            if left+9.5<zone || left>zone+width {
+                rect(left,y+8,9.5,7,left<x-142+l ? (left<zone-70 ? 0x6f8f86:0xe0b04c):0x2b5243,2)
+            }
+        }
+        rect(zone-2,y+3,width+4,17,0x0d2922,5)
+        rect(zone,y+5,width,13,accent,4)
+        rect(zone+width*0.36,y+5,width*0.28,13,0x6fe08a,3)
+        rect(x-145+l,y-1,6,25,0x0d2922,3,0.85)
+        rect(x-144+l,y,4,23,white,2)
     }
     func menu() {
         rect(0,0,w,h,0x030d19,0,0.60)
