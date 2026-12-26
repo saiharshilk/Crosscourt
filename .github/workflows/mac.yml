@@ -1,9 +1,9 @@
-# Builds the app on a real Mac and runs every automated check it ships with.
+# Builds the app on real Macs and runs every automated check it ships with.
 name: Mac checks
 on:
-  push:
-    branches: [main, 'claude/**']
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
   workflow_dispatch:
 concurrency:
@@ -12,44 +12,48 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  app:
-    runs-on: macos-15
-    timeout-minutes: 25
+  checks:
+    name: Build and play
+    runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: ./build.sh 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+        run: ./build.sh
       - name: Gameplay, footwork and keyboard
-        run: ./test.sh 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+        run: ./test.sh
       - name: Phone tracking simulation
         if: success() || failure()
-        run: ../Crosscourt.app/Contents/MacOS/Crosscourt --racket-test 2>&1 | tee racket.log; exit ${PIPESTATUS[0]}
+        run: ../Crosscourt.app/Contents/MacOS/Crosscourt --racket-test
       - name: Phone page and HTTPS pairing
         if: success() || failure()
         run: |
           node Tests/phone.js
           python3 Tests/link.py
+  render:
+    name: Render on Apple silicon
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
       - name: Render the game
-        if: success() || failure()
         run: |
           mkdir -p captures
           app=../Crosscourt.app/Contents/MacOS/Crosscourt
-          $app --capture captures --screenshots 2>&1 | tee render.log
-          $app --capture captures --controller-ui 2>&1 | tee -a render.log
-          $app --capture captures --weather 2>&1 | tee -a render.log
+          $app --capture captures --screenshots
+          $app --capture captures --controller-ui
+          $app --capture captures --weather
           ls -la captures
       - name: Metal frame time
         if: success() || failure()
         run: |
           app=../Crosscourt.app/Contents/MacOS/Crosscourt
-          $app --metal-test 2>&1 | tail -3
-          $app --metal-test --fast 2>&1 | tail -3
-      - name: Keep the captures
+          $app --metal-test
+          $app --metal-test --fast
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
           name: captures
-          path: |
-            captures
-            *.log
+          path: captures
           retention-days: 7
