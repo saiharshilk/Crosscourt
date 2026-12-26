@@ -360,7 +360,7 @@ def person(name,s):
  # Shoes share one uv layout. Settle the sole on the court plane.
  shoes=b.part('shoes_shoes05');pair=shoes.islands()[:2];shoes=pair[0].add(pair[1]);low=shoes.v[:,1].min();top=shoes.v[:,1].max();shoes.v[:,1]=(shoes.v[:,1]-low)*(top/(top-low))
  for i in range(len(shoes.w)):
-  w=bone('Foot.'+('R' if shoes.v[i,0]>0 else 'L'));k=np.clip((shoes.v[i,1]-.085)/.03,0,.5);shoes.w[i]=w*(1-k)+shoes.w[i]*k
+  w=bone('Foot.'+('R' if shoes.v[i,0]>0 else 'L'));k=np.clip((shoes.v[i,1]-.085)/.03,0,.5);t=step(-.020,.020,j['foot.'+('R' if shoes.v[i,0]>0 else 'L')][2]-.124-shoes.v[i,2]);w=w*(1-t)+bone('Toe.'+('R' if shoes.v[i,0]>0 else 'L'))*t;shoes.w[i]=w*(1-k)+shoes.w[i]*k
  right_shoe=shoes.copy().keep(lambda p,f:p[0]>0);paint_shoe(name,s,right_shoe);shoes=smooth(shoes)
  # Flare the midsole past the upper, then thread laces over the finished surface.
  laces=None;nn=shoes.normals()
@@ -513,6 +513,8 @@ def finish(name,groups,anchors,j):
  for k in [0,1]:
   hip,kn,foot,sh,el,wr,hand=anchors[3+k*7:10+k*7];i=len(links)
   links+=[(hip,kn,0),(kn,foot,i),(foot,foot+[0,-.04,-.15],i+1),(sh,(sh+el)/2,4),((sh+el)/2,el,i+3),(el,(el+wr)/2,i+4),((el+wr)/2,wr,i+5),(wr,hand,i+6)]
+ for k in (0,1):
+  f=np.array(anchors[5+k*7]);links.append((f+[0,-.05,-.124],f+[0,-.05,-.20],9+k*8))
  for q,(a,e,k) in zip(names,links):
   z=arm.edit_bones.new(q);z.head=B(a[None])[0];z.tail=B(e[None])[0]
   if k>=0:z.parent=arm.edit_bones[names[k]]

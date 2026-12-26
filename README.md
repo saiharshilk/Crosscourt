@@ -4,7 +4,7 @@ A native macOS tennis game built in Swift and SceneKit. Play singles against the
 
 ![Exhibition at Harbour Club, preview render](docs/images/court.jpg)
 
-The stills on this page are preview renders of the game scene made outside macOS. The two animated clips still show the previous player models. Run the app with `--capture <folder> --screenshots` for native captures.
+The stills on this page are preview renders of the game scene made outside macOS. The approach clip further down still shows the previous player models and footwork. Run the app with `--capture <folder> --screenshots` for native captures.
 
 ## Play your first point
 
@@ -40,11 +40,17 @@ Rowan (left) and Vale (right) share the grass court at Harbour Club. Both are bu
 
 The stands hold a lower bowl, a glazed club level and an upper deck. Spectators and officials start as full characters and are baked onto light meshes, so the crowd keeps faces and clothing without slowing the match. Press **Q** for Performance mode if the frame rate drops.
 
-## Split step and recovery
+## Footwork
 
-![Rowan splits, moves wide for a forehand, recovers to centre and repeats on the backhand side](docs/images/footwork.webp)
+![Serve, step-in forehand, wide forehand and one-handed backhand from the feet up](docs/images/footwork.webp)
 
-Use the baseline as a reference in this slowed-down game capture. Rowan lands the split step, pushes off toward the ball and plants the outside foot. The heel and toe stay fixed on the grass until the shoe lifts for the next step. After the swing, Rowan moves back toward the centre mark.
+Preview render at two-thirds speed. Every step is planned in order, the way players move between shots.
+
+1. **Split step.** Rowan sinks, hops as the opponent hits, and lands wide and low on both feet.
+2. **First move.** One leg drives while the near foot steps, then the other crosses over. Strides alternate and shorten close to the ball.
+3. **Plant and load.** The outside leg takes the weight with the knee bent, and the front foot steps in before contact. A ball on the run is hit from an open stance.
+4. **Release.** The back heel lifts through the swing, then that leg comes round and lands before the shuffle back.
+5. **Serve.** Both knees load under the toss. Rowan leaves the ground at contact, lands on the left foot inside the baseline and brings the right leg through.
 
 To try it, press **2** for the ball machine and **Space** to start. Use **A** and **D** to move across the baseline. Press **I** to see the frame rate.
 

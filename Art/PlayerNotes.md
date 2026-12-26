@@ -120,3 +120,16 @@ Run the app executable with `--capture . --approach-review` to stream PNG frames
 The [slow-motion footwork study](https://www.youtube.com/watch?v=rZ60XGqzd3o&t=23s) informed the outside-leg load and trailing foot release. The [split-step lesson](https://www.youtube.com/watch?v=gCuHVsWKoUY&t=111s) informed the timing of the hop and landing. Crosscourt keeps the existing motion curves, with court-relative heel and toe placement during stance. In flight the feet can separate, then replant as the knees flex. The two hand rigs limit wrist flexion about the palm while preserving the racket centre.
 
 Run `../Crosscourt.app/Contents/MacOS/Crosscourt --capture . --feet-review` to stream a fixed-camera PNG sequence at 60 Hz. The scripted player splits, runs to both wings and returns to the centre. The movement tests in `./test.sh` measure drift when the same shoe remains planted across successive frames at 30, 60 and 120 Hz.
+
+## Step order
+
+Footwork.swift owns the body from the hips down. It runs after the authored pose, so the swing, grip and contact point stay the same.
+
+- Each shoe is anchored at the ball of the foot. The heel rolls up around that point, and two toe bones in the mesh let the sole bend.
+- `CourtFeet.program` lists the steps for each stroke as lift and landing times relative to contact, with a hip-height curve for the load and drive. Edit those numbers to retime a stroke.
+- Between strokes a gait clock alternates the feet. Cadence, stance and kick-up follow speed. Landing spots are ahead of the moving body, and widen for braking as `Athlete.goal` gets close.
+- A planted foot never slides. When the leg runs out of length the heel lifts first, then the foot comes off the grass.
+
+The timing came from stepping through the rallies and serves in the public [TopSpin 2K25 gameplay showcase](https://store.steampowered.com/app/1785650/TopSpin_2K25/) at 12 frames per second. It was a visual reference for step order, knee load and landing. No footage, animation data or code from that game is included.
+
+`./test.sh` checks the order of steps for every groundstroke and the serve, alternating strides at both ends, split step height, knee angles, zero shoe drift and fixed bone lengths.

@@ -31,7 +31,7 @@ func segment(_ a:V,_ b:V,_ c:V,_ d:V,_ base:Q=Q(angle:0,axis:up))->M {
 final class Human {
     let anchor:[V]
     let mesh=Node()
-    var transforms=[M](repeating:matrix_identity_float4x4,count:23)
+    var transforms=[M](repeating:matrix_identity_float4x4,count:25)
     private let model:Model
     private var bones=[Node]()
     init(_ file:String) {
@@ -80,10 +80,19 @@ final class Human {
             let j=3+s*7,k=7+s*8
             let a=anchor,b=p.joints
             let foot=b[j+3]-b[j+2]
-            let footRot=Q(angle:atan2(-foot.x,-foot.z),axis:up)*Q(angle:limit((foot.y+0.06)*5,-0.75,0.14),axis:right)
+            // The shoe bends at the ball of the foot, so the toes stay on the
+            // grass while the heel lifts.
+            let heading=Q(angle:atan2(-foot.x,-foot.z),axis:up)
+            let pitch=limit(atan2(foot.y,simd_length(V(foot.x,0,foot.z)))+0.359,-1.1,0.6)
+            let footRot=heading*Q(angle:pitch,axis:right)
             transforms[k]=segment(a[j],a[j+1],b[j],b[j+1],hips)
             transforms[k+1]=segment(a[j+1],a[j+2],b[j+1],b[j+2],footRot)
-            transforms[k+2]=placement(a[j+2],b[j+2]-up*0.011,footRot)
+            let sole=b[j+2]-up*0.011
+            transforms[k+2]=placement(a[j+2],sole,footRot)
+            let crease=a[j+2]+V(0,0.018-a[j+2].y,-0.124)
+            let ball=sole+footRot.act(crease-a[j+2])
+            let press=limit(1-(ball.y-0.02)/0.06)
+            transforms[23+s]=placement(crease,ball,heading*Q(angle:pitch*(1-press),axis:right))
             let sh=b[j+4],el=b[j+5],hand=b[j+6]
             let ray=direction(hand-el)
             var wrist=hand-ray*0.086

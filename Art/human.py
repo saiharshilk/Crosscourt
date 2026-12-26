@@ -12,7 +12,7 @@ kit=base/'Kit'
 assets=art.parent/'Assets'
 SIZE=1.856
 BODY=13380
-names=['Hips','Lumbar','Waist','Ribs','Chest','Neck','Head']+[k+'.'+s for s in ['L','R'] for k in ['Thigh','Shin','Foot','Deltoid','Bicep','Elbow','Forearm','Hand']]
+names=['Hips','Lumbar','Waist','Ribs','Chest','Neck','Head']+[k+'.'+s for s in ['L','R'] for k in ['Thigh','Shin','Foot','Deltoid','Bicep','Elbow','Forearm','Hand']]+['Toe.L','Toe.R']
 _shapes=np.load(base/'shapes.npz')
 rig=json.load(open(base/'default.mhskel'))
 def unit(x):return x/max(1e-9,np.linalg.norm(x))

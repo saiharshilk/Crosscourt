@@ -276,7 +276,9 @@ final class Venue {
                 foot.isHidden=athletes[i].root.isHidden
                 foot.opacity=CGFloat(limit(1-(location.y-0.06)*6.5))
             }
-            shadows[i].simdPosition=a.pos+up*0.007
+            // Keep the soft shadow under the hips as they shift and lunge.
+            let under=local(g.grip(V(pose[.pelvis].x,0,pose[.pelvis].z),i)*a.size,i)
+            shadows[i].simdPosition=V(a.pos.x+under.x,0.007,a.pos.z+under.z)
         }
         machine.isHidden=g.mode != .practice
         net.simdPosition.z=sin(g.netShake*56)*g.netShake*0.19
