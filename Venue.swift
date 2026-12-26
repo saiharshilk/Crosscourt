@@ -161,11 +161,11 @@ final class Venue {
     }
     private let front_=V(0,0,1)
     // Lower rows start just behind the canvas. Upper rows sit above the club.
-    private func bowl(_ stand:Node,_ n:Node,_ chunks:[Node],_ lower:(Int)->Float,_ upper:(Int)->Float,_ aisle:(Float)->[Float]) {
+    private func bowl(_ stand:Node,_ n:Node,_ chunks:[Node],_ lower:(Int)->Float,_ upper:(Int)->Float,_ squash:Float=1,_ aisle:(Float)->[Float]) {
         for j in 0..<11 {
             if j==3 || j==6 {flush(chunks,stand)}
-            let y=2.42+Float(j)*0.425,z = -1-Float(j)*0.81,width=lower(j),aisles=aisle(width)
-            tread(n,width,y,z,0.81,0.425)
+            let y=2.42+Float(j)*0.425,z = -(1+Float(j)*0.81)*squash,width=lower(j),aisles=aisle(width)
+            tread(n,width,y,z,0.81*squash,0.425)
             for x in aisles {
                 stairs(n,x,y,z,0.81,0.425)
                 if j%2==0 {n.rod(V(x,y,z),V(x,y+0.9,z),0.022,0xb9bec2,6)}
@@ -183,13 +183,13 @@ final class Venue {
         }
         flush(chunks,stand)
         for j in 0..<7 {
-            let y=10.05+Float(j)*0.47,z = -9.5-Float(j)*0.80,width=upper(j),aisles=aisle(width)
-            tread(n,width,y,z,0.80,0.47)
+            let y=10.05+Float(j)*0.47,z = -(9.5+Float(j)*0.80)*squash,width=upper(j),aisles=aisle(width)
+            tread(n,width,y,z,0.80*squash,0.47)
             for x in aisles {stairs(n,x,y,z,0.80,0.47)}
             if j==0 {
-                n.box(V(0,9.78,-9.02),V(width,0.62,0.12),0x133d2e)
-                n.box(V(0,10.10,-9.02),V(width,0.035,0.16),0xb99545)
-                railing(n,V(-width/2,10.1,-9.02),V(width/2,10.1,-9.02),0.82,max(3,Int(width/2)),true)
+                n.box(V(0,9.78,-9.02*squash),V(width,0.62,0.12),0x133d2e)
+                n.box(V(0,10.10,-9.02*squash),V(width,0.035,0.16),0xb99545)
+                railing(n,V(-width/2,10.1,-9.02*squash),V(width/2,10.1,-9.02*squash),0.82,max(3,Int(width/2)),true)
             }
             seating(chunks,width,y,z,true,aisles)
         }
@@ -214,21 +214,24 @@ final class Venue {
         }
         railing(n,V(-width/2,2.70,-0.62),V(width/2,2.70,-0.62),0.72,Int(width/1.6),true)
         let chunks=(0..<7).map{_ in Node()}
-        bowl(stand,n,chunks,{_ in width},{_ in width},{w in [-w*0.27,w*0.27]})
+        bowl(stand,n,chunks,{_ in width},{_ in width},1,{w in [-w*0.27,w*0.27]})
         club(n,width,-9.32)
         roof(n,width,-7.9,-16.0)
         stand.addChildNode(n.flattenedClone())
     }
     // Rows widen with depth to close the gap between two stands.
     private func corner(_ s:Float) {
-        let stand=scene.rootNode.add(nil,V(12.02*s,0,-19.65))
+        let stand=scene.rootNode.add(nil,V(11.9*s,0,-19.6))
         stand.eulerAngles.y=CGFloat(-s*Float.pi/4)
         seed=s<0 ? 4099:5881
         let n=Node(),chunks=(0..<3).map{_ in Node()}
-        func spread(_ depth:Float)->Float {max(0.5,depth*0.8284)}
-        bowl(stand,n,chunks,{j in spread(1.4+Float(j)*0.81)},{j in spread(9.9+Float(j)*0.80)},{w in w>5 ? [0]:[]})
-        club(n,spread(8.0),-9.32)
-        roof(n,spread(16.2),-7.9,-16.0)
+        // A row at depth d in the neighbouring stands meets this one on a chord.
+        let squash=Float(0.5).squareRoot()
+        func spread(_ depth:Float)->Float {max(0.5,depth/squash)}
+        bowl(stand,n,chunks,{j in spread(1+Float(j)*0.81)},{j in spread(9.5+Float(j)*0.80)},squash,{w in w>5 ? [0]:[]})
+        n.box(V(0,1.33,-0.15),V(0.5,2.66,0.4),navy)
+        club(n,spread(9.32),-9.32*squash)
+        roof(n,spread(16),-7.9*squash,-16*squash)
         stand.addChildNode(n.flattenedClone())
     }
     func draw(_ g:Match,_ delta:Float,_ r:Racket?=nil,_ phase:Float=0) {
@@ -301,11 +304,11 @@ final class Venue {
         let p=g.players[0].pos
         let zoom=g.close ? Float(1):0
         let chase=g.racketMode && g.close
-        let target=chase ? V(p.x*0.76,2.98,p.z+5.85):V(p.x*(0.4+zoom*0.46),8.5-zoom*4.5,33.5+max(0,p.z-12.25)-zoom*14.6+min(0,p.z-12.4)*(0.3+zoom*0.58))
+        let target=chase ? V(p.x*0.76,2.98,p.z+5.85):V(p.x*(0.44+zoom*0.42),7.6-zoom*3.6,30.8+max(0,p.z-12.25)-zoom*11.9+min(0,p.z-12.4)*(0.3+zoom*0.58))
         follow=follow == .zero ? target:mix(follow,target,delta>0.5 ? 1:1-exp(-(chase ? 3.65:4.5)*delta))
         camera.simdPosition=follow
-        camera.eulerAngles=SCNVector3(chase ? -0.204:-0.247-zoom*0.027,follow.x*(chase ? 0.032:0.017),0)
-        camera.camera!.fieldOfView=CGFloat(24.4+zoom*20.3)
+        camera.eulerAngles=SCNVector3(chase ? -0.204:-0.238-zoom*0.030,follow.x*(chase ? 0.032:0.017),0)
+        camera.camera!.fieldOfView=CGFloat(25.2+zoom*18.6)
         ball.simdScale=V(repeating:max(1.15,simd_distance(follow,g.ball)*(0.042+zoom*0.026)))
         if !blur.isHidden {
             let r=radius*ball.simdScale.x*0.79

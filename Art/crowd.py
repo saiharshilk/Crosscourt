@@ -71,22 +71,22 @@ def folk(sex,race,age='young',w='average',m='average'):
  return r
 # Name, build, skin, hair and colour, outfit, upper and lower dye, pose, height, extra.
 FANS=[
- ('male','caucasian','young','skin_young_caucasian_male.jpg','short02',0x4a3424,'male_casualsuit06',0xe9eef0,0x4a5a70,'lap',1.80,'glasses'),
- ('female','caucasian','young','skin_young_caucasian_female.jpg','ponytail01',0x8a6236,'female_casualsuit01',0xd9687a,0xd9d4c6,'clap',1.69,''),
- ('male','african','young','skin_young_african_male.jpg','',0x17120f,'male_casualsuit04',0xe3b23c,0x30343c,'clap',1.82,''),
+ ('male','caucasian','young','skin_young_caucasian_male.jpg','short02',0x4a3424,'male_casualsuit06',0xe9eef0,0xc4b795,'lap',1.80,'glasses'),
+ ('female','caucasian','young','skin_young_caucasian_female.jpg','ponytail01',0x8a6236,'female_casualsuit01',0xd98a72,0xd9d4c6,'clap',1.69,''),
+ ('male','african','young','skin_young_african_male.jpg','',0x17120f,'male_casualsuit04',0xd9ad4a,0x5b5a50,'clap',1.82,''),
  ('female','caucasian','old','skin_middleage_caucasian_female.jpg','bob01',0xb9b2a4,'female_casualsuit01',0xf4f1e6,0x7b8fa8,'lap',1.66,'hat'),
- ('male','caucasian','old','skin_old_caucasian_male.jpg','short04',0xb7b5b0,'male_casualsuit01',0x9db7cf,0xc9b890,'fold',1.76,'hat'),
+ ('male','caucasian','old','skin_old_caucasian_male.jpg','short04',0xb7b5b0,'male_casualsuit01',0xe4ebef,0xc9b890,'fold',1.76,'hat'),
  ('female','asian','young','skin_young_asian_female.jpg','long01',0x1a1413,'toigo_halter_dress_midi',0x5d8ac0,0x5d8ac0,'phone',1.63,''),
- ('male','asian','young','skin_young_asian_male.jpg','short02',0x181414,'male_casualsuit02',0x27406b,0x8d8674,'lean',1.74,''),
+ ('male','asian','young','skin_young_asian_male.jpg','short02',0x181414,'male_casualsuit02',0x2c4672,0xd6cdb6,'lean',1.74,''),
  ('female','african','young','skin_young_african_female.jpg','bob01',0x120d0c,'female_casualsuit02',0xf3efe4,0x4d6fa0,'clap',1.68,'glasses'),
- ('male','caucasian','young','skin_middleage_caucasian_male.jpg','short01',0x6b4a2e,'male_casualsuit01',0xf1f2f0,0x2d3442,'lean',1.79,'cap'),
+ ('male','caucasian','young','skin_middleage_caucasian_male.jpg','short01',0x6b4a2e,'male_casualsuit01',0xf1f2f0,0x8b8f86,'lean',1.79,'hat'),
  ('female','caucasian','young','skin_young_caucasian_female.jpg','long01',0xc79a55,'toigo_halter_dress_midi',0xf0e6d8,0xf0e6d8,'relaxed',1.70,'glasses'),
- ('male','african','old','skin_young_african_male.jpg','',0x2a2624,'male_casualsuit05',0x6f7d58,0x3a4352,'relaxed',1.77,'hat'),
- ('male','caucasian','young','skin_young_caucasian_male.jpg','short04',0x8c5a2c,'male_casualsuit04',0xc23b38,0x3d5272,'phone',1.78,'cap'),
- ('female','asian','young','skin_young_asian_female.jpg','ponytail01',0x1c1513,'female_casualsuit02',0x8fc2ad,0xe8e6de,'lap',1.62,''),
- ('male','asian','old','skin_young_asian_male.jpg','short04',0x55504c,'male_casualsuit06',0x8a4f5f,0xb8ab8f,'fold',1.72,''),
- ('female','african','young','skin_young_african_female.jpg','ponytail01',0x150f0e,'female_casualsuit01',0x7a56a4,0x2f3440,'relaxed',1.71,''),
- ('male','caucasian','young','skin_young_caucasian_male.jpg','short02',0x2c211b,'male_casualsuit05',0x3f6d8f,0x6b6f76,'clap',1.83,'glasses')]
+ ('male','african','old','skin_young_african_male.jpg','',0x2a2624,'male_casualsuit05',0x9aa27c,0xcfc5ab,'relaxed',1.77,'hat'),
+ ('male','caucasian','young','skin_young_caucasian_male.jpg','short04',0x8c5a2c,'male_casualsuit04',0x3f7f63,0xcabd9c,'phone',1.78,'cap'),
+ ('female','asian','young','skin_young_asian_female.jpg','ponytail01',0x1c1513,'female_casualsuit02',0x8fc2ad,0xe8e6de,'lap',1.62,'hat'),
+ ('male','asian','old','skin_young_asian_male.jpg','short04',0x55504c,'male_casualsuit06',0xa8483f,0xb8ab8f,'fold',1.72,''),
+ ('female','african','young','skin_young_african_female.jpg','ponytail01',0x150f0e,'female_casualsuit01',0x9cc3b4,0xe6e0d2,'relaxed',1.71,''),
+ ('male','caucasian','young','skin_young_caucasian_male.jpg','short02',0x2c211b,'male_casualsuit05',0x6f9ab8,0xdad3c0,'clap',1.83,'glasses')]
 NAVY,CREAM,GREEN=0x1f2c49,0xeae4d2,0x174a36
 CREW=[('Umpire','male','caucasian','young','skin_middleage_caucasian_male.jpg','short04',0x6d655c,'male_casualsuit01',NAVY,CREAM,'throne',1.80,''),
  ('Judge','female','caucasian','young','skin_young_caucasian_female.jpg','ponytail01',0x5b3c25,'female_casualsuit01',NAVY,CREAM,'ready',1.72,''),

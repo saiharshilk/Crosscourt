@@ -124,18 +124,18 @@ def net():
  hem_=tube([(x,.018,0) for x in X],(0,1,0),lambda t:[(.009*cos(a),.012*sin(a)) for a in np.arange(8)*pi/4],lin(0x20262a),(60,1))
  metal=cable;buckle=tube([(-.034,.062,.012),(.034,.062,.012)],(0,0,1),lambda t:section(.010,.003,10,4),lin(0xc7ccd0));metal.add(buckle)
  save('Net',dict(Cord=cord,Canvas=tape.add(strap).add(hem_),Metal=metal))
- green=lin(0x12382b);brass=lin(0xb99545);post=None
+ green=lin(0x12382b);brass=lin(0xb99545);oak=lin(0xb07a3c);post=None;oaks=None
  for q in (-1,1):
-  x=6.55*q;p=tube([(x,y,0) for y in (0,.004,.03,.5,1.02,1.085,1.10)],(0,0,1),lambda t:section(.046 if t>.02 else .062,.046 if t>.02 else .062,20,2.1),green,(1,3))
-  cap(p,list(range(6*20,7*20)),[x,1.106,0],green)
-  base_=tube([(x,y,0) for y in (0,.010,.016,.018)],(0,0,1),lambda t:section(.13-.02*t,.13-.02*t,24,2.2),green);cap(base_,list(range(3*24,4*24)),[x,.0182,0],green);p.add(base_)
+  x=6.55*q;p=tube([(x,y,0) for y in (0,.004,.03,.5,1.02,1.085,1.10)],(0,0,1),lambda t:section(.050 if t>.02 else .058,.050 if t>.02 else .058,20,5),oak,(1,3))
+  cap(p,list(range(6*20,7*20)),[x,1.106,0],oak);oaks=p if oaks is None else oaks.add(p);p=None
+  base_=tube([(x,y,0) for y in (0,.010,.016,.018)],(0,0,1),lambda t:section(.13-.02*t,.13-.02*t,24,2.2),green);cap(base_,list(range(3*24,4*24)),[x,.0182,0],green);p=base_
   # Internal winder with a brass gear plate and folding crank.
   box=tube([(x+q*.036,y,0) for y in (.66,.664,.70,.80,.836,.84)],(0,0,1),lambda t:section(.030 if .1<t<.9 else .024,.038 if .1<t<.9 else .030,16,4),lin(0x1b4636));cap(box,list(range(5*16,6*16)),[x+q*.036,.841,0],green);p.add(box)
   p.add(cap(tube([(x+q*.036,.752,z) for z in (.036,.045,.050,.052)],(0,1,0),lambda t:section(.024-.004*t,.024-.004*t,20,2),brass),list(range(3*20,4*20)),[x+q*.036,.752,.0525],brass))
   p.add(tube([(x+q*.036,.752,.050),(x+q*.036,.752,.066),(x+q*.038,.744,.070),(x+q*.052,.690,.070),(x+q*.054,.684,.074),(x+q*.054,.684,.118)],(1,0,0),lambda t:section(.0055 if t<.85 else .0095,.0055 if t<.85 else .0095,12,2),lin(0xb9bec2)))
   p.add(tube([(x-q*.02,1.05,0),(x,1.092,0),(x+q*.02,1.075,0)],(0,0,1),lambda t:section(.012,.018,12,2.2),brass))
   post=p if post is None else post.add(p)
- save('Posts',dict(Paint=post))
+ save('Posts',dict(Wood=oaks,Paint=post))
 def cord_map(n=1024,squares=16):
  """Knotted cord with braided strands. Coverage is kept in a separate mask."""
  y,x=np.mgrid[0:n,0:n]/n*squares;fx=np.abs((x+.5)%1-.5);fy=np.abs((y+.5)%1-.5);d=np.minimum(fx,fy)

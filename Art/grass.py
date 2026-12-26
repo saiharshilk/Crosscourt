@@ -17,7 +17,7 @@ wear=np.clip((base+tee)*(.78+.26*medium+.18*broad+.10*cloud)+.05*clump*base-.05,
 bare=step(.42,.92,wear+.10*clump+.07*fine);thin=step(.08,.62,wear+.07*clump+.05*fine)
 mow=np.tanh(26*np.cos(x/1.37125*np.pi));edge=1-.10*(x/12)**2-.06*(y/19)**2
 green=np.array([98,136,58],dtype='f');dry=np.array([152,152,84],dtype='f');soil=np.array([170,146,104],dtype='f')
-light=edge*(1+mow*.070+fine*.070+clump*.050+medium*.022+broad*.018)
+light=edge*(1+mow*.058+fine*.070+clump*.050+medium*.022+broad*.018)
 a=np.empty((h,w,3),'uint8');hue=(broad*.5+cloud*.9+medium*.35)
 for i in range(3):
  v=green[i]*(1+hue*[.022,.006,-.02][i]);v=v+(dry[i]-v)*thin*.72;v=v+(soil[i]*(1+.03*medium)-v)*bare*.80
